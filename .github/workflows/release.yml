@@ -1,0 +1,52 @@
+name: Release
+
+# Veröffentlicht eine Version, wenn ein Tag im Format vX.Y.Z gepusht wird,
+# oder manuell über «Run workflow» (dann wird der Tag aus der Datei VERSION erzeugt).
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, curl, zip, pdo_mysql
+
+      - name: Version bestimmen und prüfen
+        id: v
+        run: |
+          FILE="$(tr -d '[:space:]' < VERSION)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="$FILE"; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          [ "$TAG" = "$FILE" ] || { echo "::error::Tag $TAG stimmt nicht mit VERSION ($FILE) überein"; exit 1; }
+          NUM="${TAG#v}"
+          grep -q "^## ${NUM} " docs/CHANGELOG.md || { echo "::error::Kein Eintrag für ${NUM} in docs/CHANGELOG.md"; exit 1; }
+          if [ "${GITHUB_REF_TYPE}" != "tag" ] && git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+            echo "::error::Der Tag $TAG existiert bereits"; exit 1
+          fi
+
+      - name: PHP-Syntax prüfen
+        run: |
+          find app bin lib public -name '*.php' -print0 | xargs -0 -n1 -P4 php -l > /dev/null
+
+      - name: Release-Notizen aus dem Changelog
+        run: |
+          NUM="${{ steps.v.outputs.tag }}"; NUM="${NUM#v}"
+          awk -v h="## ${NUM} " 'index($0,h)==1{f=1;next} f&&/^## /{exit} f' docs/CHANGELOG.md > notes.md
+          [ -s notes.md ] || { echo "::error::Release-Notizen sind leer"; exit 1; }
+
+      - name: Release erstellen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.v.outputs.tag }}"
+          gh release create "$TAG" --target "${GITHUB_SHA}" --title "VylarisChat ${TAG#v}" --notes-file notes.md --latest
