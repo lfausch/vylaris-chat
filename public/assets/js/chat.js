@@ -25,24 +25,27 @@ let readTimer = null;
 
 export function initChat(container) {
   root = container;
-  el.empty = h('div', { class: 'hidden h-full flex-col items-center justify-center gap-4 p-8 text-center', id: 'chat-empty' },
+  const hint = (keys, text) => h('li', { class: 'flex items-center justify-between gap-6' }, h('span', {}, text), h('span', { class: 'flex gap-1' }, ...keys.map((k) => h('kbd', { class: 'kbd' }, k))));
+  el.empty = h('div', { class: 'hidden h-full flex-col items-center justify-center gap-6 bg-slate-50 p-8 text-center dark:bg-neutral-950', id: 'chat-empty' },
     h('span', { class: 'flex h-20 w-20 items-center justify-center rounded-3xl bg-accent/10 text-accent' }, icon('message-rounded-dots', 'text-5xl')),
     h('div', {},
-      h('h2', { class: 'text-lg font-semibold tracking-tight' }, 'Wähle eine Unterhaltung'),
-      h('p', { class: 'mt-1 max-w-xs text-sm text-slate-500 dark:text-neutral-400' }, 'Starte einen neuen Chat oder öffne eine bestehende Unterhaltung in der Seitenleiste.')),
-    h('button', { class: 'btn btn-primary', hidden: store.me?.role === 'guest' || null, onclick: () => store.emit('new-chat') }, icon('plus', 'text-lg'), 'Neue Unterhaltung'));
+      h('h2', { class: 'text-xl font-semibold tracking-tight' }, 'Wähle eine Unterhaltung'),
+      h('p', { class: 'mt-1.5 max-w-xs text-sm text-slate-500 dark:text-neutral-400' }, 'Starte einen neuen Chat oder öffne eine bestehende Unterhaltung in der Seitenleiste.')),
+    h('button', { class: 'btn btn-primary', hidden: store.me?.role === 'guest' || null, onclick: () => store.emit('new-chat') }, icon('plus', 'text-lg'), 'Neue Unterhaltung'),
+    h('ul', { class: 'hidden w-64 space-y-2 text-left text-xs text-slate-500 lg:block dark:text-neutral-400' },
+      hint(['Strg', 'K'], 'Suchen'), hint(['Strg', 'Alt', 'N'], 'Neue Unterhaltung'), hint(['Alt', '↑↓'], 'Chat wechseln')));
 
-  el.header = h('header', { class: 'flex h-16 shrink-0 items-center gap-3 border-b border-slate-200 bg-white/80 px-3 backdrop-blur sm:px-4 dark:border-neutral-800 dark:bg-neutral-900/80' });
+  el.header = h('header', { class: 'flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur sm:px-4 dark:border-neutral-800 dark:bg-neutral-900/85' });
   el.banner = h('div', { class: 'hidden items-center justify-center gap-2 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200', role: 'status' }, icon('wifi-off', 'text-base'), 'Keine Verbindung: Nachrichten werden gesendet, sobald die Verbindung wieder steht.');
   el.list = h('div', {
-    class: 'scroll-thin relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-3 py-4 sm:px-6 dark:bg-neutral-950',
+    class: 'scroll-thin relative min-h-0 flex-1 overflow-y-auto overscroll-contain bg-slate-50 px-3 py-4 sm:px-8 dark:bg-neutral-950',
     role: 'log', 'aria-live': 'polite', 'aria-label': 'Nachrichtenverlauf', tabindex: '0', id: 'message-list',
     onscroll: throttle(onScroll, 80),
   });
   el.jump = h('button', {
     class: 'btn btn-secondary btn-sm absolute bottom-3 left-1/2 z-10 hidden -translate-x-1/2 gap-1.5 rounded-full shadow-pop', onclick: () => jumpToEnd(),
   }, icon('chevron-down', 'text-base'), h('span', { id: 'jump-label' }, 'Zum Ende'));
-  el.typing = h('div', { class: 'h-5 px-4 text-xs text-slate-500 dark:text-neutral-400', 'aria-live': 'polite' });
+  el.typing = h('div', { class: 'h-5 bg-slate-50 px-4 text-xs text-slate-500 sm:px-8 dark:bg-neutral-950 dark:text-neutral-400', 'aria-live': 'polite' });
   el.dropHint = h('div', { class: 'pointer-events-none absolute inset-0 z-20 hidden items-center justify-center bg-accent/10 backdrop-blur-sm' },
     h('div', { class: 'rounded-2xl border-2 border-dashed border-accent bg-white px-8 py-6 text-center font-medium text-accent shadow-pop dark:bg-neutral-900' }, icon('cloud-upload', 'mb-1 block text-4xl'), 'Dateien hier ablegen'));
   buildComposer();
@@ -369,7 +372,7 @@ function renderList(mode = 'keep') {
   const selfId = store.me.id;
   items.forEach((m, idx) => {
     if (!prev || dayKey(prev.created_at) !== dayKey(m.created_at)) {
-      el.list.append(h('div', { class: 'sticky top-0 z-[5] my-3 flex justify-center' }, h('span', { class: 'rounded-full bg-white/90 px-3 py-1 text-[11px] font-medium text-slate-500 shadow-sm backdrop-blur dark:bg-neutral-800/90 dark:text-neutral-400' }, dayLabel(m.created_at))));
+      el.list.append(h('div', { class: 'sticky top-0 z-[5] my-3 flex justify-center' }, h('span', { class: 'rounded-full bg-white/90 px-3 py-1 text-[11px] font-semibold text-slate-500 shadow-bubble ring-1 ring-slate-200/70 backdrop-blur dark:bg-neutral-800/90 dark:text-neutral-400 dark:ring-neutral-700/70' }, dayLabel(m.created_at))));
     }
     if (!separatorDone && !m._pending && m.id > cache.lastReadAtOpen && m.sender && m.sender.id !== selfId && m.kind !== 'system') {
       separatorDone = true;
@@ -482,11 +485,10 @@ function messageNode(m, { continues, last, group }) {
   const own = m.sender && m.sender.id === store.me.id;
   const showHead = !continues;
   const isCard = (m.kind === 'poll' || m.kind === 'event' || m.kind === 'meeting') && !m.deleted;
-  const bubbleCls = own && !isCard
-    ? 'bg-accent text-white'
-    : 'border border-slate-200 bg-white text-slate-800 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-100';
-  const corner = own ? (last ? 'rounded-br-md' : '') : (last ? 'rounded-bl-md' : '');
-  const body = h('div', { class: `relative min-w-0 max-w-full rounded-2xl px-3.5 py-2 text-sm shadow-sm ${bubbleCls} ${corner} ${isCard ? 'w-[22rem]' : ''}` });
+  const bubbleCls = own && !isCard ? 'bubble-own' : 'bubble-other';
+  // Zusammengehörige Nachrichten wirken als Block: innen kleine Radien, aussen die volle Rundung
+  const corner = own ? `rounded-[18px] rounded-br-[6px] ${continues ? 'rounded-tr-[6px]' : ''}` : `rounded-[18px] rounded-bl-[6px] ${continues ? 'rounded-tl-[6px]' : ''}`;
+  const body = h('div', { class: `bubble ${bubbleCls} ${corner} ${isCard ? 'w-[22rem] max-w-full' : ''}`, title: !last && !m.deleted && m.created_at ? fullDate(m.created_at) : null });
 
   if (m.deleted) {
     body.append(h('p', { class: 'flex items-center gap-1.5 italic opacity-70' }, icon('block', 'text-base'), 'Diese Nachricht wurde gelöscht.'));
@@ -514,13 +516,14 @@ function messageNode(m, { continues, last, group }) {
     }
     for (const a of m.attachments) body.append(attachmentNode(a, own));
   }
-  const meta = h('div', { class: `mt-1 flex items-center justify-end gap-1.5 text-[11px] ${own && !isCard ? 'text-white/75' : 'text-slate-400'}` },
+  const metaFlags = (m.bookmarked && !m.deleted) || (m.reminder_at && !m.deleted) || (m.edited_at && !m.deleted);
+  const meta = (last || metaFlags || m._pending || m._state === 'failed') ? h('div', { class: `mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 ${own && !isCard ? 'text-white/75' : 'text-slate-400'}` },
     m.bookmarked && !m.deleted ? h('span', { title: 'Gemerkt', class: 'inline-flex' }, icon('bookmark', 'text-sm')) : null,
     m.reminder_at && !m.deleted ? h('span', { title: `Erinnerung ${fullDate(m.reminder_at)}`, class: 'inline-flex' }, icon('alarm', 'text-sm')) : null,
     m.edited_at && !m.deleted ? h('span', { title: `Bearbeitet ${fullDate(m.edited_at)}` }, 'bearbeitet') : null,
-    h('time', { datetime: m.created_at || '', title: fullDate(m.created_at) }, timeOf(m.created_at)),
-    own && !m.deleted ? statusIcon(m) : null);
-  body.append(meta);
+    last || m._pending ? h('time', { datetime: m.created_at || '', title: fullDate(m.created_at) }, timeOf(m.created_at)) : null,
+    own && !m.deleted && (last || m._pending) ? statusIcon(m) : null) : null;
+  if (meta) body.append(meta);
 
   const reactions = !m.deleted && m.reactions.length
     ? h('div', { class: `mt-1 flex flex-wrap gap-1 ${own ? 'justify-end' : ''}` }, m.reactions.map((r) => h('button', {
@@ -537,10 +540,10 @@ function messageNode(m, { continues, last, group }) {
     h('button', { class: 'btn-icon h-7 w-7 text-lg', 'aria-label': 'Weitere Aktionen', title: 'Mehr', 'aria-haspopup': 'menu', onclick: (e) => messageMenu(m, e.currentTarget) }, icon('dots-horizontal-rounded'))) : null;
 
   const col = h('div', { class: `group relative flex min-w-0 max-w-[88%] flex-col sm:max-w-[72%] ${own ? 'items-end' : 'items-start'}` }, toolbar, body, reactions, m.deleted ? null : threadSummary(m, own));
-  const avatarCol = own ? null : h('div', { class: 'mr-2 w-8 shrink-0 self-end' }, showHead || !continues ? (last ? userAvatar(m.sender || { display_name: '?' }, 'sm') : null) : null);
+  const avatarCol = own ? null : h('div', { class: 'mr-2.5 w-8 shrink-0 self-start pt-0.5' }, showHead ? userAvatar(m.sender || { display_name: '?' }, 'sm') : null);
 
   const row = h('div', {
-    class: `flex ${own ? 'justify-end' : 'justify-start'} ${continues ? 'mt-0.5' : 'mt-3'} transition`,
+    class: `flex ${own ? 'justify-end' : 'justify-start'} ${continues ? 'mt-[3px]' : 'mt-4'} transition`,
     'data-mid': m.id, role: 'article', tabindex: '0',
     'aria-label': `${own ? 'Du' : (m.sender?.display_name || 'Unbekannt')}, ${fullDate(m.created_at)}: ${m.deleted ? 'gelöscht' : (m.kind === 'poll' ? `Umfrage: ${m.poll?.question || ''}` : m.kind === 'event' ? `Termin: ${m.event?.title || ''}` : m.kind === 'meeting' ? 'Videomeeting' : m.body.slice(0, 200))}`,
     onkeydown: (e) => { if (e.key === 'Enter' && e.target === row && !m.deleted && !m._pending) { e.preventDefault(); messageMenu(m, row); } },
@@ -700,7 +703,7 @@ export async function markRead(id, force = false, upTo = null) {
 
 function buildComposer() {
   el.input = h('textarea', {
-    class: 'scroll-thin max-h-48 min-h-[44px] w-full resize-none bg-transparent px-3 py-3 text-sm outline-none placeholder:text-slate-400',
+    class: 'scroll-thin max-h-48 min-h-[46px] w-full resize-none bg-transparent px-4 py-3 text-[15px] leading-snug outline-none placeholder:text-slate-400',
     rows: '1', placeholder: 'Nachricht schreiben …', 'aria-label': 'Nachricht', maxlength: '8000', id: 'composer-input',
     oninput: onInput, onkeydown: onKeydown, onpaste: onPaste,
   });
@@ -708,12 +711,12 @@ function buildComposer() {
   el.attachList = h('div', { class: 'flex flex-wrap gap-2 px-3 pt-2' });
   el.fileInput = h('input', { type: 'file', multiple: true, class: 'hidden', onchange: (e) => { addFiles([...e.target.files]); e.target.value = ''; }, tabindex: '-1', 'aria-hidden': 'true' });
   el.mention = h('div', { class: 'absolute bottom-full left-3 z-30 mb-2 hidden max-h-56 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-pop dark:border-neutral-700 dark:bg-neutral-800', role: 'listbox', 'aria-label': 'Erwähnung auswählen' });
-  el.sendBtn = h('button', { class: 'btn btn-primary h-10 w-10 shrink-0 rounded-xl p-0', 'aria-label': 'Senden', title: 'Senden (Enter)', onclick: send }, icon('send', 'text-xl'));
-  const tool = (ic, label, fn) => h('button', { class: 'btn-icon h-8 w-8 text-lg', type: 'button', 'aria-label': label, title: label, onclick: fn }, icon(ic));
+  el.sendBtn = h('button', { class: 'btn btn-primary h-9 w-9 shrink-0 rounded-full p-0', 'aria-label': 'Senden', title: 'Senden (Enter)', onclick: send }, icon('send', 'text-xl'));
+  const tool = (ic, label, fn) => h('button', { class: 'btn-icon h-8 w-8 !rounded-lg text-[19px]', type: 'button', 'aria-label': label, title: label, onclick: fn }, icon(ic));
   el.voiceHost = h('div', { class: 'hidden' });
-  el.composerWrap = h('div', { class: 'relative shrink-0 border-t border-slate-200 bg-white px-3 pb-3 pt-2 sm:px-4 dark:border-neutral-800 dark:bg-neutral-900' },
+  el.composerWrap = h('div', { class: 'relative shrink-0 bg-slate-50 px-3 pb-3 pt-1 sm:px-8 dark:bg-neutral-950' },
     el.mention, el.bars,
-    h('div', { class: 'rounded-2xl border border-slate-300 bg-white transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/25 dark:border-neutral-700 dark:bg-neutral-800' },
+    h('div', { class: 'rounded-2xl bg-white shadow-soft ring-1 ring-slate-200 transition focus-within:ring-2 focus-within:ring-accent/60 dark:bg-neutral-800 dark:ring-neutral-700' },
       el.voiceHost,
       el.attachList,
       el.input,

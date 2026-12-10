@@ -57,8 +57,8 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased dark:bg-neutral-950 dark:text-neutral-100">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Zum Inhalt springen</a>
-  <div class="mx-auto flex min-h-screen max-w-[1400px] flex-col lg:flex-row">
-    <aside class="shrink-0 lg:flex lg:flex-col border-b border-slate-200 bg-white lg:min-h-screen lg:w-64 lg:border-b-0 lg:border-r dark:border-neutral-800 dark:bg-neutral-900">
+  <div class="flex min-h-screen flex-col lg:flex-row">
+    <aside class="shrink-0 border-b border-slate-200/80 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r dark:border-neutral-800 dark:bg-neutral-900">
       <div class="flex items-center gap-2.5 px-5 py-4">
         <?php if (Settings::get('logo_file') !== ''): ?>
           <img src="<?= e(url('branding/logo')) ?>" alt="" class="h-8 w-8 rounded-lg object-contain">
@@ -99,7 +99,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
       </div>
       <div class="lg:mt-auto"><?= \App\Services\Watermark::html() ?></div>
     </aside>
-    <main id="main" class="min-w-0 flex-1 p-4 sm:p-6 lg:p-8">
+    <main id="main" class="mx-auto min-w-0 w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-10">
       <div class="mb-6 flex items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold tracking-tight"><?= e($title ?? '') ?></h1>
         <?php if ($wizFor): ?><a href="<?= e(url('admin/wizard/' . $wizFor)) ?>" class="btn btn-secondary btn-sm ml-auto"><i class="bx bx-rocket text-base" aria-hidden="true"></i>Mit Assistent</a><?php endif; ?>

@@ -35,7 +35,7 @@ final class Updater
     }
 
     /** Feste Update-Quelle. Nur für Entwicklung/Tests per config.php überschreibbar ('update' => ['repo' => …, 'api_base' => …]). */
-    public const REPO = 'VylarisGroup/vylaris-chat';
+    public const REPO = 'lfausch/vylaris-chat';
 
     public static function repo(): string
     {

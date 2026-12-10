@@ -1,6 +1,6 @@
 # Aktualisierung aus GitHub
 
-Der Messenger aktualisiert sich aus den **GitHub-Releases** des festen, öffentlichen Repositories `VylarisGroup/vylaris-chat`. Es gibt keine Quelleneinstellungen: Repository, Kanal und Sichtbarkeit sind fest im Code (`Updater::REPO`). Die Seite *Administration → Aktualisierung* zeigt Status, Änderungsliste und Rückbau.
+Der Messenger aktualisiert sich aus den **GitHub-Releases** des festen, öffentlichen Repositories `lfausch/vylaris-chat`. Es gibt keine Quelleneinstellungen: Repository, Kanal und Sichtbarkeit sind fest im Code (`Updater::REPO`). Die Seite *Administration → Aktualisierung* zeigt Status, Änderungsliste und Rückbau.
 
 ## Release veröffentlichen
 

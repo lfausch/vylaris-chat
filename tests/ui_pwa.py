@@ -29,7 +29,7 @@ with sync_playwright() as p:
     # Nachricht senden, ein Tipp auf die Blase öffnet das Menü
     a.fill('#composer-input', 'PWA-Test ' + str(int(time.time()))); a.tap('button[aria-label^="Senden"]') if a.locator('button[aria-label^="Senden"]').count() else a.keyboard.press('Enter')
     a.wait_for_selector('#message-list >> text=PWA-Test'); a.wait_for_timeout(300)
-    bubble = a.locator('[data-mid] .shadow-sm', has_text='PWA-Test').last
+    bubble = a.locator('[data-mid] .bubble', has_text='PWA-Test').last
     bubble.tap(); a.wait_for_timeout(300)
     chk('Ein Tipp auf die Nachricht zeigt das Aktionsmenü (nicht erst Hover)', a.locator('[role=menu]').count() >= 1)
     a.keyboard.press('Escape'); a.wait_for_timeout(200)
@@ -53,13 +53,13 @@ with sync_playwright() as p:
     a.wait_for_timeout(800)
     chk('Langes Drücken öffnet das Unterhaltungsmenü', a.locator('[role=menu]').count() >= 1)
     br.close()
-    # Desktop bleibt unverändert: Hover zeigt die Optionen, Feld 14 px
+    # Desktop bleibt unverändert: Hover zeigt die Optionen, Feld 15 px
     br = p.chromium.launch(executable_path=__import__('glob').glob('/opt/pw-browsers/chromium-*/chrome-linux*/chrome')[-1], args=['--headless=new', '--no-sandbox'])
     d = login(br.new_context(viewport={'width': 1400, 'height': 900}), 'anna@muster.ch', 'Sehr-sicher-2026!')
     r = d.locator('#conversation-list [data-cid]').first; r.hover(); d.wait_for_timeout(200)
     chk('Desktop: Hover zeigt Optionen weiterhin', r.locator('button[aria-label^="Optionen"]').is_visible())
     r.click(); d.wait_for_selector('#composer-input')
-    chk('Desktop: Eingabefeld behält 14 px', d.evaluate("getComputedStyle(document.getElementById('composer-input')).fontSize") == '14px')
+    chk('Desktop: Eingabefeld behält 15 px', d.evaluate("getComputedStyle(document.getElementById('composer-input')).fontSize") == '15px')
     br.close()
 chk('Keine JS-Fehler', not errs, errs)
 print('ALL OK' if ok else 'FAILURES'); sys.exit(0 if ok else 1)

@@ -1,5 +1,17 @@
 # Änderungen
 
+## 2.2.0 – Neue Oberfläche
+
+* **Überarbeitetes Erscheinungsbild:** Ruhigere Farbwelt in Hell und Dunkel, einheitliche Rundungen, Abstände und Schatten sowie feinere Typografie in Messenger, Anmeldung und Administration.
+* **Seitenleiste:** Umschalter für Chats, Gruppen und Kontakte als gruppierte Auswahl, angepinnte Unterhaltungen mit eigener Überschrift, klarere Markierung der geöffneten Unterhaltung, Ungelesenes deutlicher hervorgehoben, «Neue Unterhaltung» als hervorgehobener Knopf.
+* **Nachrichten:** Aufeinanderfolgende Nachrichten einer Person bilden einen Block (verbundene Rundungen, Profilbild am Blockanfang, Uhrzeit und Lesestatus nur an der letzten Nachricht, Zeitpunkt der übrigen beim Darüberfahren). Ruhigerer Verlauf mit Tagesmarken.
+* **Eingabe:** Grössere Schrift, ruhigere Eingabekarte ohne Trennlinie, runder Sendeknopf.
+* **Startseite:** Die leere Ansicht zeigt nützliche Tastenkürzel.
+* **Anmeldung:** Zweigeteilte Ansicht mit Markenfläche (am Smartphone einspaltig).
+* **Administration:** Feststehende Navigation links, breiterer Inhaltsbereich.
+* **Dialoge:** Auf dem Smartphone als Sheet vom unteren Rand.
+* **Update-Quelle:** Der Messenger aktualisiert sich jetzt aus den GitHub-Releases von `lfausch/vylaris-chat`.
+
 ## 2.1.0 – Komfortfunktionen
 
 * **Merken:** Im Nachrichtenmenü gibt es «Merken». Gemerkte Nachrichten tragen ein Lesezeichen-Symbol (nur für dich sichtbar) und sind über das Lesezeichen in der Seitenleiste gesammelt abrufbar, mit Sprung zur Nachricht und Entfernen.

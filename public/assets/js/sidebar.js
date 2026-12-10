@@ -24,10 +24,10 @@ export function initSidebar(container) {
     h('div', { class: 'flex items-center gap-0.5' },
       el.bell,
       h('button', { class: 'btn-icon', 'aria-label': 'Gemerkt und Erinnerungen', title: 'Gemerkt und Erinnerungen', id: 'saved-btn', onclick: () => savedDialog() }, icon('bookmarks')),
-      store.me.role === 'guest' ? null : h('button', { class: 'btn-icon', 'aria-label': 'Neue Unterhaltung', title: 'Neue Unterhaltung (Strg+Alt+N)', onclick: () => newChatDialog() }, icon('edit-alt'))));
+      store.me.role === 'guest' ? null : h('button', { class: 'btn-icon ml-1 !bg-accent !text-white hover:brightness-110', 'aria-label': 'Neue Unterhaltung', title: 'Neue Unterhaltung (Strg+Alt+N)', onclick: () => newChatDialog() }, icon('edit-alt'))));
 
   el.input = h('input', {
-    type: 'search', class: 'input !rounded-xl !bg-slate-100 !pl-10 !pr-10 !shadow-none dark:!bg-neutral-800', placeholder: 'Suchen (Strg+K)', 'aria-label': 'Suchen',
+    type: 'search', class: 'input !border-transparent !bg-slate-100 !pl-10 !pr-10 !shadow-none focus:!bg-white dark:!bg-neutral-800 dark:focus:!bg-neutral-900', placeholder: 'Suchen (Strg+K)', 'aria-label': 'Suchen',
     autocomplete: 'off', oninput: onSearchInput,
   });
   el.filterBtn = h('button', { class: 'btn-icon absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-lg', 'aria-label': 'Suchfilter', 'aria-expanded': 'false', title: 'Suchfilter', onclick: toggleFilters }, icon('filter-alt'));
@@ -35,7 +35,7 @@ export function initSidebar(container) {
   el.searchBox = h('div', { class: 'shrink-0 px-3 pb-2' },
     h('div', { class: 'relative' }, icon('search', 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400'), el.input, el.filterBtn));
 
-  el.tabs = h('div', { class: 'flex shrink-0 gap-1 px-3 pb-2', role: 'tablist', 'aria-label': 'Bereiche' });
+  el.tabs = h('div', { class: 'shrink-0 px-3 pb-2', role: 'tablist', 'aria-label': 'Bereiche' });
   el.list = h('div', { class: 'scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain', id: 'conversation-list', tabindex: '-1' });
   el.footer = h('div', { class: 'flex shrink-0 items-center gap-2 border-t border-slate-200 p-3 dark:border-neutral-800' });
 
@@ -81,14 +81,16 @@ function renderTabs() {
     const n = isMuted(c) ? c.unread_mentions : c.unread;
     if (c.type === 'group') counts.groups += n; else counts.chats += n;
   }
+  const seg = h('div', { class: 'seg' });
+  el.tabs.append(seg);
   for (const [key, label] of [['chats', 'Chats'], ['groups', 'Gruppen'], ['contacts', 'Kontakte']]) {
     const active = store.tab === key;
     const n = counts[key] || 0;
-    el.tabs.append(h('button', {
+    seg.append(h('button', {
       role: 'tab', type: 'button', 'aria-selected': String(active),
-      class: `relative flex-1 rounded-lg px-2 py-1.5 text-sm font-medium transition ${active ? 'bg-accent/10 text-accent' : 'text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800'}`,
+      class: 'seg-item',
       onclick: () => { store.tab = key; store.showArchive = false; clearSearch(); renderTabs(); renderList(); },
-    }, label, n > 0 ? h('span', { class: 'ml-1.5 inline-block min-w-[1.1rem] rounded-full bg-accent px-1 text-[10px] font-bold leading-[1.1rem] text-white' }, n > 99 ? '99+' : String(n)) : null));
+    }, label, n > 0 ? h('span', { class: 'inline-block min-w-[1.1rem] rounded-full bg-accent px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white' }, n > 99 ? '99+' : String(n)) : null));
   }
 }
 
@@ -159,7 +161,7 @@ function convItem(c) {
     : null;
   const item = h('a', {
     href: `?c=${c.id}`, dataset: { cid: c.id },
-    class: `group relative flex cursor-pointer select-none items-center gap-3 rounded-xl [-webkit-touch-callout:none] px-2.5 py-2.5 transition ${active ? 'bg-accent/10' : 'hover:bg-slate-100 dark:hover:bg-neutral-800'}`,
+    class: 'conv group select-none [-webkit-touch-callout:none]',
     'aria-current': active ? 'true' : null,
     onclick: (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); store.emit('open-conversation', { id: c.id }); },
     oncontextmenu: (e) => { e.preventDefault(); convMenu(c, { x: e.clientX, y: e.clientY }); },
@@ -167,8 +169,8 @@ function convItem(c) {
   convAvatar(c, 'lg'),
   h('div', { class: 'min-w-0 flex-1' },
     h('div', { class: 'flex items-baseline justify-between gap-2' },
-      h('span', { class: `truncate text-sm ${unread ? 'font-semibold' : 'font-medium'}` }, c.name),
-      h('span', { class: `shrink-0 text-[11px] ${unread && !isMuted(c) ? 'font-semibold text-accent' : 'text-slate-400'}` }, c.last_message ? listTime(c.last_message_at) : '')),
+      h('span', { class: `truncate text-[14.5px] ${unread ? 'font-semibold text-slate-900 dark:text-white' : 'font-medium'}` }, c.name),
+      h('span', { class: `shrink-0 text-[11px] group-hover:invisible ${unread && !isMuted(c) ? 'font-semibold text-accent' : 'text-slate-400'}` }, c.last_message ? listTime(c.last_message_at) : '')),
     h('div', { class: 'mt-0.5 flex items-center justify-between gap-2' },
       h('span', { class: `truncate text-[13px] ${unread ? 'text-slate-800 dark:text-neutral-200' : 'text-slate-500 dark:text-neutral-400'}` }, preview(c)),
       h('span', { class: 'flex shrink-0 items-center gap-1 text-slate-400' },
@@ -188,7 +190,6 @@ function convItem(c) {
 function markActive() {
   for (const a of el.list.querySelectorAll('[data-cid]')) {
     const on = Number(a.dataset.cid) === store.activeId;
-    a.classList.toggle('bg-accent/10', on);
     a.setAttribute('aria-current', on ? 'true' : 'false');
   }
 }
@@ -208,7 +209,7 @@ export function renderList() {
   const type = store.tab === 'groups' ? 'group' : 'direct';
   const archived = store.sorted({ archived: true, type });
   const items = store.showArchive ? archived : store.sorted({ archived: false, type });
-  const box = h('div', { class: 'space-y-0.5 px-2 pb-2' });
+  const box = h('div', { class: 'space-y-0.5 px-2 pb-3' });
   if (store.showArchive) {
     box.append(h('button', { class: 'mb-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium text-accent hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => { store.showArchive = false; renderList(); } }, icon('chevron-left', 'text-lg'), 'Zurück', h('span', { class: 'ml-auto text-xs text-slate-400' }, 'Archiv')));
   }
@@ -218,7 +219,12 @@ export function renderList() {
       : empty(type === 'group' ? 'group' : 'message-rounded-dots', type === 'group' ? 'Noch keine Gruppen' : 'Noch keine Chats', 'Starte eine neue Unterhaltung mit deinen Kolleginnen und Kollegen.',
         h('button', { class: 'btn btn-primary btn-sm mt-2', onclick: () => newChatDialog(type === 'group' ? 'group' : 'direct') }, icon('plus', 'text-base'), type === 'group' ? 'Gruppe erstellen' : 'Neuer Chat')));
   }
-  for (const c of items) box.append(convItem(c));
+  const pinned = !store.showArchive && items.some((c) => c.pinned) && items.some((c) => !c.pinned);
+  let sect = null;
+  for (const c of items) {
+    if (pinned && sect !== !!c.pinned) { sect = !!c.pinned; box.append(h('p', { class: 'section-label' }, sect ? 'Angepinnt' : 'Alle Unterhaltungen')); }
+    box.append(convItem(c));
+  }
   if (!store.showArchive && archived.length) {
     box.append(h('button', { class: 'mt-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2.5 text-sm text-slate-500 hover:bg-slate-100 dark:text-neutral-400 dark:hover:bg-neutral-800', onclick: () => { store.showArchive = true; renderList(); } },
       icon('archive', 'text-lg'), 'Archiv', h('span', { class: 'ml-auto rounded-full bg-slate-200 px-2 text-xs dark:bg-neutral-700' }, String(archived.length))));

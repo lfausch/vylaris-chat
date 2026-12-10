@@ -45,7 +45,7 @@ export function modal({ title, body, footer, size = 'md', onClose, label }) {
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
   const bodyEl = h('div', { class: 'scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4' }, body);
   const panel = h('div', {
-    class: `flex max-h-[92vh] w-full ${widths[size] || widths.md} animate-pop-in flex-col overflow-hidden rounded-2xl bg-white shadow-pop dark:bg-neutral-900`,
+    class: `flex max-h-[92vh] w-full ${widths[size] || widths.md} animate-pop-in flex-col overflow-hidden rounded-t-3xl bg-white shadow-pop sm:rounded-2xl dark:bg-neutral-900`,
     role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1',
   },
   h('div', { class: 'flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-neutral-800' },
@@ -54,7 +54,7 @@ export function modal({ title, body, footer, size = 'md', onClose, label }) {
   bodyEl,
   footer ? h('div', { class: 'flex flex-wrap items-center justify-end gap-2 border-t border-slate-200 px-5 py-3 dark:border-neutral-800' }, footer) : null);
   const overlay = h('div', {
-    class: 'fixed inset-0 z-[90] flex animate-fade-in items-end justify-center bg-black/50 p-0 sm:items-center sm:p-4',
+    class: 'fixed inset-0 z-[90] flex animate-fade-in items-end justify-center bg-slate-950/50 p-0 sm:items-center sm:p-4',
     onmousedown: (e) => { if (e.target === overlay) close(); },
   }, panel);
   let closed = false;
