@@ -429,7 +429,10 @@ final class SelfTest
                 foreach (['/api/bookmarks', '/api/messages/{id}/bookmark', '/api/reminders', '/api/messages/{id}/reminder', '/api/conversations/{id}/unread'] as $path) {
                     self::ok(str_contains($src, "'" . $path . "'"), 'Route fehlt: ' . $path);
                 }
-                foreach (['message_bookmarks', 'message_reminders'] as $t) {
+                foreach (['/api/conversations/{id}/pins', '/api/messages/{id}/pin', '/api/link-preview', '/admin/users/import'] as $path) {
+                    self::ok(str_contains($src, "'" . $path . "'"), 'Route fehlt: ' . $path);
+                }
+                foreach (['message_bookmarks', 'message_reminders', 'message_pins', 'link_previews'] as $t) {
                     self::ok((int) Database::value('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?', [$t]) === 1, 'Tabelle fehlt: ' . $t);
                 }
                 foreach (['2000-01-01T00:00:00Z', 'nonsense'] as $bad) {

@@ -56,6 +56,7 @@ final class MeController extends Controller
                 'max_upload_bytes' => Files::maxBytes(),
                 'max_body' => Messages::MAX_BODY,
                 'voice_enabled' => Settings::bool('voice_enabled'),
+                'link_previews' => \App\Services\LinkPreview::enabled(),
                 'voice_max_seconds' => max(5, min(1800, Settings::int('voice_max_seconds'))),
                 'edit_minutes' => Settings::int('message_edit_minutes'),
             ],
@@ -126,6 +127,14 @@ final class MeController extends Controller
                 $sets[] = "$k = ?";
                 $params[] = $r->bool($k) ? 1 : 0;
             }
+        }
+        if ($r->input('accent_color') !== null) {
+            $hex = strtolower(trim($r->str('accent_color', '', 7)));
+            if ($hex !== '' && !preg_match('/^#[0-9a-f]{6}$/', $hex)) {
+                throw new HttpException(422, 'Ungültige Farbe.');
+            }
+            $sets[] = 'accent_color = ?';
+            $params[] = $hex === '' ? null : $hex;
         }
         if ($r->input('theme') !== null) {
             $theme = $r->str('theme');

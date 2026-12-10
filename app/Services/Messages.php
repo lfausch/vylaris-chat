@@ -177,6 +177,7 @@ final class Messages
 
         // Persönliche Markierungen: gemerkt und Erinnerung
         $bookmarked = Bookmarks::flags($viewerId, $ids);
+        $pinned = Pins::flags($ids);
         $reminders = Reminders::flags($viewerId, $ids);
 
         // Lesestatus nur für eigene Nachrichten
@@ -258,6 +259,7 @@ final class Messages
                 'recipient_count' => $total,
                 'client_uid' => $own ? $r['client_uid'] : null,
                 'bookmarked' => isset($bookmarked[$id]),
+                'pinned' => isset($pinned[$id]),
                 'reminder_at' => $reminders[$id] ?? null,
             ];
         }
@@ -629,7 +631,7 @@ final class Messages
         if ($msg['deleted_at'] !== null || $msg['kind'] !== 'text') {
             throw new HttpException(422, 'Diese Nachricht kann nicht weitergeleitet werden.');
         }
-        $targets = array_slice(array_values(array_unique($targetConversationIds)), 0, 5);
+        $targets = array_slice(array_values(array_unique($targetConversationIds)), 0, 10);
         if (!$targets) {
             throw new HttpException(422, 'Bitte wähle mindestens eine Unterhaltung aus.');
         }

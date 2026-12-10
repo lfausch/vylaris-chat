@@ -17,6 +17,7 @@ final class Settings
         'require_email_verification' => '1',
         'max_upload_mb' => '25',
         'voice_enabled' => '1',
+        'link_previews_enabled' => '1',
         'voice_max_seconds' => '300',
         'retention_days_messages' => '0',
         'retention_days_audit' => '365',
@@ -147,9 +148,9 @@ final class Settings
     }
 
     /** Akzentfarbe "#rrggbb" in "r g b" für CSS-Variablen. */
-    public static function accentRgb(): string
+    public static function accentRgb(?string $custom = null): string
     {
-        $hex = ltrim(self::get('accent_color'), '#');
+        $hex = ltrim($custom !== null && preg_match('/^#[0-9a-fA-F]{6}$/', $custom) ? $custom : self::get('accent_color'), '#');
         if (!preg_match('/^[0-9a-fA-F]{6}$/', $hex)) {
             $hex = '2f6fed';
         }

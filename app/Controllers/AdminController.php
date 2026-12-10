@@ -105,7 +105,27 @@ final class AdminController extends Controller
         $recent = Database::all(
             'SELECT a.*, u.display_name FROM audit_logs a LEFT JOIN users u ON u.id = a.user_id ORDER BY a.id DESC LIMIT 8'
         );
-        return $this->page('admin/dashboard', compact('stats', 'health', 'recent') + ['selftest' => self::lastSelfTest()], 'dashboard', 'Übersicht');
+        // Verlauf der letzten 14 Tage (UTC-Tage, ohne Lücken)
+        $series = ['days' => [], 'messages' => [], 'users' => [], 'files' => []];
+        $from = gmdate('Y-m-d 00:00:00', time() - 13 * 86400);
+        $count = static function (string $sql) use ($from): array {
+            $out = [];
+            foreach (Database::all($sql, [$from]) as $row) {
+                $out[$row['d']] = (int) $row['c'];
+            }
+            return $out;
+        };
+        $m = $count("SELECT DATE(created_at) AS d, COUNT(*) AS c FROM messages WHERE kind = 'text' AND deleted_at IS NULL AND created_at >= ? GROUP BY DATE(created_at)");
+        $u = $count('SELECT DATE(created_at) AS d, COUNT(*) AS c FROM users WHERE is_bot = 0 AND deleted_at IS NULL AND created_at >= ? GROUP BY DATE(created_at)');
+        $f = $count('SELECT DATE(created_at) AS d, COUNT(*) AS c FROM message_attachments WHERE message_id IS NOT NULL AND created_at >= ? GROUP BY DATE(created_at)');
+        for ($i = 13; $i >= 0; $i--) {
+            $d = gmdate('Y-m-d', time() - $i * 86400);
+            $series['days'][] = $d;
+            $series['messages'][] = $m[$d] ?? 0;
+            $series['users'][] = $u[$d] ?? 0;
+            $series['files'][] = $f[$d] ?? 0;
+        }
+        return $this->page('admin/dashboard', compact('stats', 'health', 'recent', 'series') + ['selftest' => self::lastSelfTest()], 'dashboard', 'Übersicht');
     }
 
     // ------------------------------------------------------------ Systemtest
@@ -327,6 +347,92 @@ final class AdminController extends Controller
                 : 'Konto angelegt, aber die E-Mail konnte nicht versendet werden. Nutze „Passwort-Link senden“ in der Benutzerverwaltung, sobald SMTP funktioniert.');
         }
         return $this->back('admin/users', 'Konto angelegt. Teile das Anfangspasswort über einen sicheren Kanal mit und bitte die Person, es zu ändern.');
+    }
+
+    /**
+     * Mehrere Konten per CSV anlegen. Spalten: Anzeigename; E-Mail; Rolle (optional: Mitglied oder Administrator). Kopfzeile optional.
+     * Jede Person erhält eine E-Mail, um ein eigenes Passwort festzulegen.
+     */
+    public function importUsers(Request $r): Response
+    {
+        $admin = $this->user();
+        $file = $r->file('csv');
+        if (!$file || (int) ($file['error'] ?? 1) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
+            return $this->back('admin/users', null, 'Bitte wähle eine CSV-Datei aus.');
+        }
+        if ((int) $file['size'] > 512 * 1024) {
+            return $this->back('admin/users', null, 'Die Datei ist zu gross (höchstens 512 KB).');
+        }
+        $raw = (string) file_get_contents((string) $file['tmp_name']);
+        $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw) ?? $raw;
+        if (!mb_check_encoding($raw, 'UTF-8')) {
+            $raw = mb_convert_encoding($raw, 'UTF-8', 'Windows-1252');
+        }
+        $lines = preg_split('/\R/u', trim($raw)) ?: [];
+        $rows = [];
+        foreach ($lines as $line) {
+            if (trim($line) === '') {
+                continue;
+            }
+            $delim = substr_count($line, ';') >= substr_count($line, ',') ? ';' : ',';
+            $rows[] = array_map('trim', str_getcsv($line, $delim, '"', ''));
+        }
+        $first = $rows[0] ?? [];
+        if ($first && !preg_grep('/@/', $first)) {
+            array_shift($rows);
+        }
+        if (!$rows) {
+            return $this->back('admin/users', null, 'In der Datei wurden keine Zeilen gefunden.');
+        }
+        if (count($rows) > 100) {
+            return $this->back('admin/users', null, 'Höchstens 100 Konten pro Datei. Teile die Liste auf.');
+        }
+        $created = 0;
+        $mailed = 0;
+        $problems = [];
+        foreach ($rows as $i => $row) {
+            $line = $i + 1;
+            $email = '';
+            $name = '';
+            $roleText = '';
+            foreach ($row as $cell) {
+                if ($email === '' && str_contains($cell, '@')) {
+                    $email = $cell;
+                } elseif ($name === '' && $cell !== '') {
+                    $name = $cell;
+                } elseif ($roleText === '' && $cell !== '') {
+                    $roleText = mb_strtolower($cell);
+                }
+            }
+            $role = in_array($roleText, ['admin', 'administrator'], true) ? 'admin' : 'member';
+            if ($roleText !== '' && !in_array($roleText, ['admin', 'administrator', 'mitglied', 'member'], true)) {
+                $problems[] = "Zeile $line: unbekannte Rolle «$roleText»";
+                continue;
+            }
+            if ($email === '' || $name === '') {
+                $problems[] = "Zeile $line: Name und E-Mail-Adresse erforderlich";
+                continue;
+            }
+            $res = Auth::register($email, mb_substr($name, 0, 80), bin2hex(random_bytes(16)) . 'Aa1!', $role, true);
+            if (!$res['ok']) {
+                $problems[] = "Zeile $line ($email): " . $res['error'];
+                continue;
+            }
+            $created++;
+            $user = User::find((int) $res['user_id']);
+            if ($user && Auth::sendResetMail($user)) {
+                $mailed++;
+            }
+        }
+        Audit::log('admin.users_imported', (int) $admin['id'], 'user', null, "$created Konten per CSV");
+        $msg = "$created Konto/Konten angelegt";
+        if ($created) {
+            $msg .= $mailed === $created ? '. Alle Personen erhalten eine E-Mail, um ein Passwort festzulegen.' : ". E-Mails verschickt: $mailed von $created. Für die übrigen nutze «Passwort-Link senden», sobald SMTP funktioniert.";
+        }
+        if ($problems) {
+            $msg .= ' Übersprungen: ' . implode(' · ', array_slice($problems, 0, 6)) . (count($problems) > 6 ? ' · … (' . count($problems) . ' insgesamt)' : '') . '.';
+        }
+        return $created ? $this->back('admin/users', $msg) : $this->back('admin/users', null, $msg);
     }
 
     public function updateUser(Request $r): Response
@@ -696,6 +802,7 @@ final class AdminController extends Controller
         $maxMb = $this->intIn($r, 'max_upload_mb', 1, 2048);
         Settings::set('max_upload_mb', (string) $maxMb);
         Settings::set('voice_enabled', $r->bool('voice_enabled') ? '1' : '0');
+        Settings::set('link_previews_enabled', $r->bool('link_previews_enabled') ? '1' : '0');
         Settings::set('voice_max_seconds', (string) $this->intIn($r, 'voice_max_seconds', 5, 1800));
         Settings::set('message_edit_minutes', (string) $this->intIn($r, 'message_edit_minutes', 0, 10080));
         Settings::set('retention_days_messages', (string) $this->intIn($r, 'retention_days_messages', 0, 3650));

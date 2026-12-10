@@ -175,13 +175,22 @@ const EMOJI = {
   Objekte: '🎉 🎊 🎁 🏆 🥇 ⭐ 🌟 ✨ 🔥 💡 📌 📎 📅 📁 📝 📊 📈 💻 📱 ☕ 🍕 🍰 🍻 🚀 ⏰ 🔒 🔑 ✅ ❌ ⚠️ ❓ ❗ 💯',
 };
 
+const RECENT_KEY = 'vl.recent-emoji';
+export function recentEmojis() {
+  try { const v = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, 16) : []; } catch { return []; }
+}
+export function pushRecentEmoji(ch) {
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify([ch, ...recentEmojis().filter((x) => x !== ch)].slice(0, 16))); } catch { /* ohne Speicher weiter */ }
+}
+
 export function emojiPicker(anchor, onPick) {
   const grid = h('div', { class: 'scroll-thin max-h-64 w-72 overflow-y-auto p-2', role: 'listbox' });
-  for (const [group, chars] of Object.entries(EMOJI)) {
+  const groups = { ...(recentEmojis().length ? { 'Zuletzt verwendet': recentEmojis().join(' ') } : {}), ...EMOJI };
+  for (const [group, chars] of Object.entries(groups)) {
     grid.append(h('div', { class: 'px-1 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400' }, group));
     const row = h('div', { class: 'grid grid-cols-8 gap-0.5' });
     for (const ch of chars.split(' ')) {
-      row.append(h('button', { class: 'flex h-8 w-8 items-center justify-center rounded-lg text-xl transition hover:bg-slate-100 dark:hover:bg-neutral-700', 'aria-label': ch, onclick: () => { closeMenu(); onPick(ch); } }, ch));
+      row.append(h('button', { class: 'flex h-8 w-8 items-center justify-center rounded-lg text-xl transition hover:bg-slate-100 dark:hover:bg-neutral-700', 'aria-label': ch, onclick: () => { closeMenu(); pushRecentEmoji(ch); onPick(ch); } }, ch));
     }
     grid.append(row);
   }

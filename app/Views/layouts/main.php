@@ -54,6 +54,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
   <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
   <script src="<?= e(url('assets/js/adminnav.js')) ?>" defer></script>
+  <script src="<?= e(url('assets/js/adminsearch.js')) ?>" defer></script>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased dark:bg-neutral-950 dark:text-neutral-100">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Zum Inhalt springen</a>

@@ -12,7 +12,7 @@ $v = static fn (string $f): string => (string) @filemtime(ROOT_PATH . '/public/'
   <meta name="csrf-token" content="<?= e($csrf) ?>">
   <meta name="app-base" content="<?= e(app_base_path()) ?>">
   <meta name="color-scheme" content="light dark">
-  <meta name="theme-color" content="<?= e(Settings::get('accent_color')) ?>">
+  <meta name="theme-color" content="<?= e(!empty($userAccent) && preg_match('/^#[0-9a-fA-F]{6}$/', $userAccent) ? $userAccent : Settings::get('accent_color')) ?>">
   <link rel="manifest" href="<?= e(url('manifest.webmanifest')) ?>">
   <link rel="icon" type="image/png" href="<?= e(url('assets/icons/icon-192.png')) ?>">
   <link rel="apple-touch-icon" href="<?= e(url('assets/icons/apple-touch-icon.png')) ?>">
@@ -23,7 +23,7 @@ $v = static fn (string $f): string => (string) @filemtime(ROOT_PATH . '/public/'
   <title><?= e($title) ?></title>
   <link rel="stylesheet" href="<?= e(url('assets/vendor/boxicons/css/boxicons.min.css')) ?>">
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($v('assets/css/app.css')) ?>">
-  <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;} html,body{height:100%;height:var(--vvh,100dvh)}</style>
+  <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb($userAccent ?? null)) ?>;} html,body{height:100%;height:var(--vvh,100dvh)}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
 </head>
 <body class="bg-white text-slate-800 antialiased dark:bg-neutral-900 dark:text-neutral-100">

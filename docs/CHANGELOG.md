@@ -1,5 +1,16 @@
 # Änderungen
 
+## 2.3.0 – Mehr Komfort
+
+* **Lesen:** Beim Öffnen springt die Ansicht zur ersten ungelesenen Nachricht. Wichtige Nachrichten lassen sich pro Unterhaltung anheften (bis 10, mit Leiste oberhalb des Verlaufs). Einfügen von Bildern und Dateien aus der Zwischenablage mit Vorschau.
+* **Schneller reagieren:** Doppelklick bzw. Doppeltippen setzt eine Schnellreaktion, Wischen nach rechts antwortet (Mobilgerät), Strg+Pfeil hoch bearbeitet die letzte eigene Nachricht, zuletzt verwendete Emojis stehen zuoberhalb.
+* **Mehrfachauswahl:** Mehrere Nachrichten gemeinsam kopieren, merken, weiterleiten oder löschen. Weiterleiten an bis zu 10 Unterhaltungen.
+* **Link-Vorschau:** Titel, Beschreibung und Bild zu Links; Abruf nur durch den Server, interne Adressen werden blockiert, in den Einstellungen abschaltbar.
+* **Befehlspalette (Strg+K):** Unterhaltungen, Personen und Aktionen mit der Tastatur. Entwürfe erscheinen als Karte oberhalb der Liste, Suchtreffer werden in der Unterhaltung hervorgehoben.
+* **Anpassen:** Seitenleiste in der Breite verstellbar und einklappbar (Strg+\), kompakte Darstellung, persönliche Akzentfarbe.
+* **Administration:** Verlauf der letzten 14 Tage, Schnellzugriffe, Suche in den Einstellungen und Anlegen mehrerer Konten per CSV.
+* **Offline lesen:** Die zuletzt geöffneten Unterhaltungen bleiben auf dem Gerät lesbar, auch ohne Verbindung. Beim Abmelden wird die Kopie gelöscht.
+
 ## 2.2.0 – Neue Oberfläche
 
 * **Überarbeitetes Erscheinungsbild:** Ruhigere Farbwelt in Hell und Dunkel, einheitliche Rundungen, Abstände und Schatten sowie feinere Typografie in Messenger, Anmeldung und Administration.

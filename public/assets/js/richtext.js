@@ -1,7 +1,9 @@
 // Sichere Nachrichtendarstellung. Der Text wird NIE als HTML interpretiert: Es werden ausschliesslich DOM-Knoten
 // erzeugt (Textknoten, <strong>, <em>, <code>, <a> mit geprüftem http(s)-Link, Erwähnungs-Chips).
 
-import { h, icon } from './util.js';
+import { h, icon, url as appUrl } from './util.js';
+import { api } from './api.js';
+import { store } from './store.js';
 
 const TOKEN_SRC = (
   [
@@ -94,19 +96,42 @@ export function firstLink(text) {
   return safeUrl(m[0].replace(TRAILING, ''));
 }
 
-/** Vorschaukarte ohne Abruf externer Inhalte: zeigt nur das tatsächliche Ziel (Host und Pfad). */
+const previewCache = new Map();
+
+function loadPreview(href) {
+  if (!previewCache.has(href)) {
+    previewCache.set(href, api.get(`/api/link-preview?url=${encodeURIComponent(href)}`).then((r) => r.preview || null).catch(() => null));
+  }
+  return previewCache.get(href);
+}
+
+/**
+ * Link-Karte. Zuerst zeigt sie nur das tatsächliche Ziel (Host und Pfad). Ist die Link-Vorschau aktiv, ruft der SERVER Titel, Beschreibung
+ * und Bild ab (nie der Browser) und die Karte wird danach angereichert. Das Bild kommt vom eigenen Server.
+ */
 export function linkCard(u, isOwn) {
   const warn = linkWarning(u);
   const path = (u.pathname === '/' ? '' : u.pathname) + u.search;
-  return h('a', {
-    href: u.href, target: '_blank', rel: 'noopener noreferrer nofollow ugc',
-    class: `mt-1.5 flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-xs transition ${isOwn ? 'border-white/25 bg-white/10 hover:bg-white/20' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:bg-neutral-800'}`,
-    title: u.href,
-  },
-  icon(warn ? 'error' : 'link-external', `text-base ${warn ? 'text-amber-500' : ''}`),
-  h('span', { class: 'min-w-0' },
-    h('span', { class: 'block truncate font-semibold' }, u.hostname.replace(/^www\./, '')),
-    h('span', { class: 'block truncate opacity-70' }, warn || (path.length > 1 ? decodeSafe(path) : u.origin))));
+  const cls = (rich) => `mt-1.5 ${rich ? 'block w-full max-w-sm overflow-hidden' : 'flex items-center gap-2.5 px-3 py-2'} rounded-xl border text-left text-xs transition ${isOwn ? 'border-white/25 bg-white/10 hover:bg-white/20' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:bg-neutral-800'}`;
+  const card = h('a', { href: u.href, target: '_blank', rel: 'noopener noreferrer nofollow ugc', class: cls(false), title: u.href },
+    icon(warn ? 'error' : 'link-external', `text-base ${warn ? 'text-amber-500' : ''}`),
+    h('span', { class: 'min-w-0' },
+      h('span', { class: 'block truncate font-semibold' }, u.hostname.replace(/^www\./, '')),
+      h('span', { class: 'block truncate opacity-70' }, warn || (path.length > 1 ? decodeSafe(path) : u.origin))));
+  if (store.limits?.link_previews && !warn) {
+    loadPreview(u.href).then((p) => {
+      if (!p || !card.isConnected && !card.parentNode) return;
+      const rich = h('span', { class: 'block' },
+        p.image ? h('img', { src: appUrl(p.image.replace(/^\//, '')), alt: '', loading: 'lazy', class: 'block max-h-44 w-full object-cover' }) : null,
+        h('span', { class: 'block px-3 py-2' },
+          h('span', { class: 'block truncate text-[11px] opacity-70' }, p.site || u.hostname.replace(/^www\./, '')),
+          p.title ? h('span', { class: 'mt-0.5 line-clamp-2 block text-[13px] font-semibold leading-snug' }, p.title) : null,
+          p.description ? h('span', { class: 'mt-0.5 line-clamp-2 block opacity-80' }, p.description) : null));
+      card.className = cls(true);
+      card.replaceChildren(rich);
+    });
+  }
+  return card;
 }
 
 function decodeSafe(s) {

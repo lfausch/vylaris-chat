@@ -1,6 +1,8 @@
 // Seitenleiste: Unterhaltungsliste, Tabs, Suche mit Filtern, Kontakte, Profilbereich.
 
 import { mountMark } from './mark.js';
+import { clearOffline } from './offline.js';
+import { toggleSidebar } from './layout.js';
 import { api } from './api.js';
 import { store } from './store.js';
 import { h, icon, clear, userAvatar, convAvatar, longPress, listTime, url, debounce, humanSize, state, isMuted } from './util.js';
@@ -18,28 +20,32 @@ export function initSidebar(container) {
   root = container;
   el.logo = h('div', { class: 'flex min-w-0 items-center gap-2.5' });
   el.bellBadge = h('span', { class: 'absolute right-1 top-1 hidden min-w-[1.1rem] rounded-full bg-red-500 px-1 text-center text-[10px] font-bold leading-[1.1rem] text-white' });
-  el.bell = h('button', { class: 'btn-icon relative', 'aria-label': 'Benachrichtigungen', title: 'Benachrichtigungen', onclick: (e) => notificationsPanel(e.currentTarget) }, icon('bell'), el.bellBadge);
+  el.bell = h('button', { class: 'btn-icon sb-hide relative', 'aria-label': 'Benachrichtigungen', title: 'Benachrichtigungen', onclick: (e) => notificationsPanel(e.currentTarget) }, icon('bell'), el.bellBadge);
+  el.collapse = h('button', { class: 'btn-icon sb-collapse-btn hidden lg:inline-flex', 'aria-label': 'Seitenleiste einklappen', title: 'Seitenleiste ein-/ausklappen (Strg+\\)', onclick: () => toggleSidebar() }, icon('chevrons-left', 'text-xl'));
+  document.addEventListener('sidebar-collapse', (e) => { el.collapse.setAttribute('aria-label', e.detail ? 'Seitenleiste ausklappen' : 'Seitenleiste einklappen'); el.collapse.firstChild.className = `bx bx-${e.detail ? 'chevrons-right' : 'chevrons-left'} text-xl`; });
   el.header = h('div', { class: 'flex h-16 shrink-0 items-center justify-between gap-2 px-4' },
     el.logo,
     h('div', { class: 'flex items-center gap-0.5' },
       el.bell,
-      h('button', { class: 'btn-icon', 'aria-label': 'Gemerkt und Erinnerungen', title: 'Gemerkt und Erinnerungen', id: 'saved-btn', onclick: () => savedDialog() }, icon('bookmarks')),
+      h('button', { class: 'btn-icon sb-hide', 'aria-label': 'Gemerkt und Erinnerungen', title: 'Gemerkt und Erinnerungen', id: 'saved-btn', onclick: () => savedDialog() }, icon('bookmarks')),
+      el.collapse,
       store.me.role === 'guest' ? null : h('button', { class: 'btn-icon ml-1 !bg-accent !text-white hover:brightness-110', 'aria-label': 'Neue Unterhaltung', title: 'Neue Unterhaltung (Strg+Alt+N)', onclick: () => newChatDialog() }, icon('edit-alt'))));
 
   el.input = h('input', {
-    type: 'search', class: 'input !border-transparent !bg-slate-100 !pl-10 !pr-10 !shadow-none focus:!bg-white dark:!bg-neutral-800 dark:focus:!bg-neutral-900', placeholder: 'Suchen (Strg+K)', 'aria-label': 'Suchen',
+    type: 'search', class: 'input !border-transparent !bg-slate-100 !pl-10 !pr-10 !shadow-none focus:!bg-white dark:!bg-neutral-800 dark:focus:!bg-neutral-900', placeholder: 'Suchen …', 'aria-label': 'Suchen',
     autocomplete: 'off', oninput: onSearchInput,
   });
   el.filterBtn = h('button', { class: 'btn-icon absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-lg', 'aria-label': 'Suchfilter', 'aria-expanded': 'false', title: 'Suchfilter', onclick: toggleFilters }, icon('filter-alt'));
-  el.filters = h('div', { class: 'hidden space-y-2 px-3 pb-2' });
-  el.searchBox = h('div', { class: 'shrink-0 px-3 pb-2' },
+  el.filters = h('div', { class: 'sb-hide hidden space-y-2 px-3 pb-2' });
+  el.searchBox = h('div', { class: 'sb-hide shrink-0 px-3 pb-2' },
     h('div', { class: 'relative' }, icon('search', 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400'), el.input, el.filterBtn));
 
-  el.tabs = h('div', { class: 'shrink-0 px-3 pb-2', role: 'tablist', 'aria-label': 'Bereiche' });
+  el.tabs = h('div', { class: 'sb-hide shrink-0 px-3 pb-2', role: 'tablist', 'aria-label': 'Bereiche' });
   el.list = h('div', { class: 'scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain', id: 'conversation-list', tabindex: '-1' });
   el.footer = h('div', { class: 'flex shrink-0 items-center gap-2 border-t border-slate-200 p-3 dark:border-neutral-800' });
 
-  root.append(el.header, el.searchBox, el.filters, el.tabs, el.list, el.footer);
+  el.drafts = h('div', { class: 'sb-hide hidden shrink-0 px-3 pb-2', id: 'draft-card' });
+  root.append(el.header, el.searchBox, el.filters, el.tabs, el.drafts, el.list, el.footer);
   mountMark(root);
   renderLogo();
   renderTabs();
@@ -50,6 +56,9 @@ export function initSidebar(container) {
   store.on('conversations', () => { if (!searching()) renderList(); renderTabs(); });
   store.on('active', () => { if (!searching()) markActive(); });
   store.on('notifications', renderBell);
+  store.on('drafts', renderDrafts);
+  store.on('active', renderDrafts);
+  renderDrafts();
   store.on('me-changed', renderFooter);
   store.on('online', () => renderFooter());
   store.on('search-in', (convId) => searchIn(convId));
@@ -63,7 +72,7 @@ function renderLogo() {
   el.logo.append(b.has_logo
     ? h('img', { src: url('branding/logo'), alt: '', class: 'h-8 w-8 shrink-0 rounded-lg object-contain' })
     : h('span', { class: 'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent text-white' }, icon('message-rounded-dots', 'text-xl')),
-  h('span', { class: 'truncate text-base font-semibold tracking-tight' }, b.company_name));
+  h('span', { class: 'sb-hide truncate text-base font-semibold tracking-tight' }, b.company_name));
 }
 
 function renderBell() {
@@ -109,8 +118,8 @@ function renderFooter() {
     class: 'flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1.5 text-left transition hover:bg-slate-100 dark:hover:bg-neutral-800', 'aria-haspopup': 'menu',
     onclick: (e) => profileMenu(e.currentTarget),
   }, userAvatar({ ...me, presence }, 'md', true),
-  h('span', { class: 'min-w-0' }, h('span', { class: 'block truncate text-sm font-medium' }, me.display_name), h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, statusText || (presence === 'online' ? 'Online' : presence === 'away' ? 'Abwesend' : 'Offline'))));
-  el.footer.append(btn, h('button', { class: 'btn-icon', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: () => settingsDialog() }, icon('cog')));
+  h('span', { class: 'sb-hide min-w-0' }, h('span', { class: 'block truncate text-sm font-medium' }, me.display_name), h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, statusText || (presence === 'online' ? 'Online' : presence === 'away' ? 'Abwesend' : 'Offline'))));
+  el.footer.append(btn, h('button', { class: 'btn-icon sb-hide', 'aria-label': 'Einstellungen', title: 'Einstellungen', onclick: () => settingsDialog() }, icon('cog')));
 }
 
 function profileMenu(anchor) {
@@ -135,7 +144,18 @@ function profileMenu(anchor) {
   ], { align: 'left' });
 }
 
-function logout() {
+/** Globale Suche von aussen (Befehlsleiste) starten. */
+export function searchFor(q) {
+  store.mobileView = 'list';
+  store.emit('mobile-view');
+  if (store.tab === 'contacts') store.tab = 'chats';
+  el.input.value = q;
+  onSearchInput();
+  el.input.focus();
+}
+
+export async function logout() {
+  await clearOffline();
   const f = h('form', { method: 'post', action: url('logout'), class: 'hidden' }, h('input', { type: 'hidden', name: '_csrf', value: api.csrf }));
   document.body.append(f);
   f.submit();
@@ -167,7 +187,7 @@ function convItem(c) {
     oncontextmenu: (e) => { e.preventDefault(); convMenu(c, { x: e.clientX, y: e.clientY }); },
   },
   convAvatar(c, 'lg'),
-  h('div', { class: 'min-w-0 flex-1' },
+  h('div', { class: 'sb-hide min-w-0 flex-1' },
     h('div', { class: 'flex items-baseline justify-between gap-2' },
       h('span', { class: `truncate text-[14.5px] ${unread ? 'font-semibold text-slate-900 dark:text-white' : 'font-medium'}` }, c.name),
       h('span', { class: `shrink-0 text-[11px] group-hover:invisible ${unread && !isMuted(c) ? 'font-semibold text-accent' : 'text-slate-400'}` }, c.last_message ? listTime(c.last_message_at) : '')),
@@ -185,6 +205,27 @@ function convItem(c) {
   }, icon('dots-horizontal-rounded'));
   item.append(more);
   return item;
+}
+
+/** Unabgeschickte Entwürfe in anderen Unterhaltungen: Karte über der Liste, ein Tipp führt zurück. */
+function renderDrafts() {
+  if (!el.drafts) return;
+  const rows = [];
+  for (const [cid, d] of store.drafts) {
+    const text = String(d?.text || '').trim();
+    const c = store.conv(Number(cid));
+    if (!text || !c || c.id === store.activeId || c.archived) continue;
+    rows.push({ c, text });
+  }
+  clear(el.drafts);
+  el.drafts.classList.toggle('hidden', !rows.length || !!searching());
+  if (!rows.length) return;
+  el.drafts.append(h('div', { class: 'overflow-hidden rounded-xl border border-amber-200 bg-amber-50 dark:border-amber-900/60 dark:bg-amber-950/30' },
+    h('p', { class: 'flex items-center gap-1.5 px-3 pt-2 text-[11px] font-semibold uppercase tracking-wider text-amber-800 dark:text-amber-300' }, icon('edit', 'text-sm'), rows.length === 1 ? 'Unabgeschickter Entwurf' : `${rows.length} unabgeschickte Entwürfe`),
+    ...rows.slice(0, 3).map(({ c, text }) => h('button', {
+      class: 'block w-full px-3 py-1.5 text-left text-[13px] transition hover:bg-amber-100/70 dark:hover:bg-amber-900/30', 'data-draft-cid': c.id,
+      onclick: () => store.emit('open-conversation', { id: c.id }),
+    }, h('span', { class: 'font-medium' }, c.name), h('span', { class: 'ml-1.5 text-slate-500 dark:text-neutral-400' }, text.length > 40 ? `${text.slice(0, 40)} …` : text)))));
 }
 
 function markActive() {
@@ -222,7 +263,7 @@ export function renderList() {
   const pinned = !store.showArchive && items.some((c) => c.pinned) && items.some((c) => !c.pinned);
   let sect = null;
   for (const c of items) {
-    if (pinned && sect !== !!c.pinned) { sect = !!c.pinned; box.append(h('p', { class: 'section-label' }, sect ? 'Angepinnt' : 'Alle Unterhaltungen')); }
+    if (pinned && sect !== !!c.pinned) { sect = !!c.pinned; box.append(h('p', { class: 'section-label sb-hide' }, sect ? 'Angepinnt' : 'Alle Unterhaltungen')); }
     box.append(convItem(c));
   }
   if (!store.showArchive && archived.length) {
@@ -411,6 +452,7 @@ async function runSearch() {
 }
 
 function openFromSearch(convId, messageId = null) {
+  store.searchQuery = messageId ? search.q.trim() : '';
   store.emit('open-conversation', { id: convId, around: messageId });
 }
 

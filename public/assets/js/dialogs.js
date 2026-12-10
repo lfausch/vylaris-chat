@@ -201,7 +201,10 @@ export function newChatDialog(initialTab = 'direct') {
 
 // ------------------------------------------------------- Weiterleiten / Melden
 
-export function forwardDialog(m) {
+export function forwardDialog(input) {
+  const msgs = (Array.isArray(input) ? input : [input]).filter((x) => x && x.kind === 'text').sort((a, b) => a.id - b.id);
+  if (!msgs.length) { toast('Nur Textnachrichten lassen sich weiterleiten.', 'warn'); return; }
+  const m = msgs[0];
   const selected = new Set();
   const err = errorBox();
   const q = h('input', { type: 'search', class: 'input mb-3', placeholder: 'Unterhaltung suchen …', 'aria-label': 'Unterhaltung suchen' });
@@ -215,25 +218,27 @@ export function forwardDialog(m) {
     for (const c of items) {
       list.append(h('li', {},
         h('label', { class: 'flex cursor-pointer items-center gap-3 px-3 py-2.5 hover:bg-slate-50 dark:hover:bg-neutral-800' },
-          h('input', { type: 'checkbox', class: 'h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent', checked: selected.has(c.id), onchange: (e) => { if (e.target.checked) selected.add(c.id); else selected.delete(c.id); send.disabled = !selected.size; } }),
+          h('input', { type: 'checkbox', class: 'h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent', checked: selected.has(c.id), onchange: (e) => { if (e.target.checked) { if (selected.size >= 10) { e.target.checked = false; toast('Höchstens 10 Unterhaltungen gleichzeitig.', 'warn'); return; } selected.add(c.id); } else selected.delete(c.id); send.disabled = !selected.size; send.textContent = selected.size > 1 ? `An ${selected.size} weiterleiten` : 'Weiterleiten'; } }),
           convAvatar(c, 'md', false),
           h('span', { class: 'min-w-0 flex-1 truncate text-sm font-medium' }, c.name))));
     }
   };
   q.addEventListener('input', render);
   render();
-  const preview = m.body || (m.attachments?.length ? `Anhang: ${m.attachments[0].name}` : '');
+  const preview = msgs.length > 1 ? `${msgs.length} Nachrichten` : (m.body || (m.attachments?.length ? `Anhang: ${m.attachments[0].name}` : ''));
   const dlg = modal({
-    title: 'Nachricht weiterleiten',
+    title: msgs.length > 1 ? 'Nachrichten weiterleiten' : 'Nachricht weiterleiten',
     body: [err.el, h('blockquote', { class: 'mb-3 line-clamp-3 rounded-xl border-l-4 border-accent bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-neutral-800 dark:text-neutral-300' }, preview), q, list],
     footer: [h('button', { class: 'btn btn-secondary', type: 'button', onclick: () => dlg.close() }, 'Abbrechen'), send],
   });
   send.addEventListener('click', async () => {
+    if (msgs.length * selected.size > 40) { err.show('Zu viele Nachrichten auf einmal. Wähle weniger Nachrichten oder Unterhaltungen.'); return; }
     busy(send, true, 'Wird gesendet …');
     try {
-      await api.post(`/api/messages/${m.id}/forward`, { conversation_ids: [...selected] });
-      toast(selected.size > 1 ? 'Nachricht weitergeleitet.' : 'Nachricht weitergeleitet.', 'success', 2500);
+      for (const x of msgs) await api.post(`/api/messages/${x.id}/forward`, { conversation_ids: [...selected] });
+      toast(msgs.length > 1 ? `${msgs.length} Nachrichten weitergeleitet.` : (selected.size > 1 ? `An ${selected.size} Unterhaltungen weitergeleitet.` : 'Nachricht weitergeleitet.'), 'success', 2500);
       dlg.close();
+      store.emit('forwarded');
     } catch (e) { err.show(e.message); busy(send, false, 'x'); }
   });
 }
@@ -620,7 +625,61 @@ function appearanceTab(pane) {
   };
   paint(cur);
   pane.append(h('p', { class: 'label' }, 'Farbschema'), group,
-    h('p', { class: 'mt-4 text-xs text-slate-500 dark:text-neutral-400' }, 'Die Akzentfarbe wird vom Unternehmen festgelegt. Das Farbschema gilt für alle deine Geräte.'));
+    h('p', { class: 'mt-2 text-xs text-slate-500 dark:text-neutral-400' }, 'Das Farbschema gilt für alle deine Geräte.'),
+    accentSection(), densitySection());
+}
+
+const ACCENTS = ['#2f6fed', '#0ea5e9', '#10b981', '#84cc16', '#f59e0b', '#f97316', '#ef4444', '#ec4899', '#8b5cf6', '#475569'];
+
+export function applyAccent(hex) {
+  const rgb = (/^#[0-9a-f]{6}$/i.test(hex || '') ? hex : store.branding.accent_color).replace('#', '');
+  document.documentElement.style.setProperty('--accent', `${parseInt(rgb.slice(0, 2), 16)} ${parseInt(rgb.slice(2, 4), 16)} ${parseInt(rgb.slice(4, 6), 16)}`);
+}
+
+/** Persönliche Akzentfarbe (gilt auf allen Geräten), Zurücksetzen auf die Firmenfarbe. */
+function accentSection() {
+  const wrap = h('div', { class: 'mt-6' });
+  const paint = () => {
+    const cur = (store.me.settings.accent_color || '').toLowerCase();
+    clear(wrap);
+    const set = async (hex) => {
+      try { await saveSetting({ accent_color: hex }); applyAccent(hex); paint(); } catch (e) { toast(e.message, 'error'); }
+    };
+    wrap.append(h('p', { class: 'label' }, 'Akzentfarbe'),
+      h('div', { class: 'flex flex-wrap items-center gap-2', role: 'radiogroup', 'aria-label': 'Akzentfarbe' },
+        h('button', { type: 'button', role: 'radio', 'aria-checked': String(!cur), 'aria-label': 'Firmenfarbe', title: 'Firmenfarbe', class: `flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-xs font-medium ${!cur ? 'border-accent text-accent' : 'border-slate-200 dark:border-neutral-700'}`, onclick: () => set('') }, icon('buildings', 'text-base'), 'Firmenfarbe'),
+        ...ACCENTS.map((hex) => h('button', { type: 'button', role: 'radio', 'aria-checked': String(cur === hex), 'aria-label': `Farbe ${hex}`, title: hex, class: `flex h-9 w-9 items-center justify-center rounded-full border-2 text-white ${cur === hex ? 'border-slate-900 dark:border-white' : 'border-transparent'}`, onclick: () => set(hex), dataset: { color: hex } }, icon(cur === hex ? 'check' : 'circle', cur === hex ? 'text-lg' : 'invisible text-lg'))),
+        h('label', { class: 'flex h-9 cursor-pointer items-center gap-1.5 rounded-full border-2 border-slate-200 px-3 text-xs font-medium dark:border-neutral-700' }, icon('palette', 'text-base'), 'Eigene',
+          h('input', { type: 'color', class: 'sr-only', value: cur || store.branding.accent_color, 'aria-label': 'Eigene Farbe wählen', onchange: (e) => set(e.target.value) }))),
+      h('p', { class: 'mt-2 text-xs text-slate-500 dark:text-neutral-400' }, 'Gilt nur für dich. Wähle eine Farbe, auf der weisse Schrift gut lesbar ist.'));
+    // Farbflächen: Hintergrund per CSSOM (CSP erlaubt keine Inline-Attribute)
+    for (const b of wrap.querySelectorAll('[data-color]')) b.style.backgroundColor = b.dataset.color;
+  };
+  paint();
+  return wrap;
+}
+
+const DENSITY_KEY = 'vl.density';
+export function applyDensity(v) { document.documentElement.dataset.density = v === 'compact' ? 'compact' : 'comfortable'; }
+export function loadDensity() { try { return localStorage.getItem(DENSITY_KEY) || 'comfortable'; } catch { return 'comfortable'; } }
+
+/** Dichte der Oberfläche (nur dieses Gerät). */
+function densitySection() {
+  const wrap = h('div', { class: 'mt-6' });
+  const paint = () => {
+    const cur = loadDensity();
+    clear(wrap);
+    wrap.append(h('p', { class: 'label' }, 'Dichte'),
+      h('div', { class: 'grid grid-cols-2 gap-3', role: 'radiogroup', 'aria-label': 'Dichte' },
+        ...[['comfortable', 'Komfortabel', 'Mehr Luft zwischen den Einträgen'], ['compact', 'Kompakt', 'Mehr Unterhaltungen und Nachrichten auf einmal']].map(([v, l, d]) => h('button', {
+          type: 'button', role: 'radio', 'aria-checked': String(cur === v), dataset: { density: v },
+          class: `rounded-2xl border-2 px-3 py-3 text-left transition ${cur === v ? 'border-accent bg-accent/10' : 'border-slate-200 hover:border-slate-300 dark:border-neutral-700 dark:hover:border-neutral-600'}`,
+          onclick: () => { try { localStorage.setItem(DENSITY_KEY, v); } catch { /* ohne Speicher weiter */ } applyDensity(v); paint(); },
+        }, h('span', { class: 'block text-sm font-medium' }, l), h('span', { class: 'block text-xs text-slate-500 dark:text-neutral-400' }, d)))),
+      h('p', { class: 'mt-2 text-xs text-slate-500 dark:text-neutral-400' }, 'Gilt nur auf diesem Gerät.'));
+  };
+  paint();
+  return wrap;
 }
 
 function calendarTab(pane) {
@@ -791,7 +850,9 @@ export async function notificationsPanel(anchor) {
 
 export function shortcutsDialog() {
   const rows = [
-    ['Strg + K', 'Suche öffnen'],
+    ['Strg + K', 'Befehlsleiste: Chats, Personen, Aktionen'],
+    ['Strg + \\', 'Seitenleiste ein-/ausklappen'],
+    ['Strg + ↑', 'Letzte eigene Nachricht bearbeiten'],
     ['Strg + Alt + N', 'Neue Unterhaltung'],
     ['Alt + ↑ / Alt + ↓', 'Vorherige / nächste Unterhaltung'],
     ['Enter', 'Nachricht senden (oder Strg + Enter, je nach Einstellung)'],

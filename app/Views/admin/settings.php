@@ -4,6 +4,12 @@ $box = 'h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent';
 ?>
 <div class="space-y-6">
 
+<div class="relative">
+  <i class="bx bx-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400" aria-hidden="true"></i>
+  <input id="settings-search" type="search" class="input pl-10" placeholder="Einstellungen durchsuchen …" aria-label="Einstellungen durchsuchen" autocomplete="off">
+</div>
+<p id="settings-empty" class="card p-5 text-sm text-slate-500 dark:text-neutral-400" hidden>Keine Einstellung gefunden.</p>
+
 <section class="card p-5 sm:p-6" aria-labelledby="h-org">
   <h2 id="h-org" class="mb-4 text-base font-semibold">Organisation und Registrierung</h2>
   <form method="post" action="<?= e(url('admin/settings/organization')) ?>" enctype="multipart/form-data" class="grid gap-4 sm:grid-cols-2">
@@ -31,6 +37,7 @@ $box = 'h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent';
   <form method="post" action="<?= e(url('admin/settings/system')) ?>" class="grid gap-4 sm:grid-cols-2">
     <?= Csrf::field() ?>
     <div><label class="label" for="s-up">Maximale Dateigrösse (MB)</label><input id="s-up" name="max_upload_mb" type="number" min="1" max="2048" class="input" value="<?= (int) $s['max_upload_mb'] ?>"><p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">Der Server erlaubt aktuell höchstens <?= e(human_size($phpUpload)) ?> (PHP-Limit).</p></div>
+    <div><label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="link_previews_enabled" value="1" <?= ($s['link_previews_enabled'] ?? '1') === '1' ? 'checked' : '' ?> class="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"><span>Link-Vorschau anzeigen</span></label><p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">Der Server ruft Titel, Beschreibung und Bild verlinkter Seiten ab (nie der Browser der Mitglieder) und speichert sie zwischen. Interne Adressen werden nie abgerufen. Aus: nur Host und Pfad.</p></div>
     <div><label class="flex items-center gap-2 text-sm font-medium"><input type="checkbox" name="voice_enabled" value="1" <?= ($s['voice_enabled'] ?? '1') === '1' ? 'checked' : '' ?> class="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"><span>Sprachnachrichten erlauben</span></label><p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">Mikrofon-Knopf im Eingabefeld. Aufnahmen werden wie Dateien gespeichert und mit den Nachrichten aufbewahrt.</p></div>
     <div><label class="label" for="s-vm">Maximale Dauer einer Sprachnachricht (Sekunden)</label><input id="s-vm" name="voice_max_seconds" type="number" min="5" max="1800" class="input" value="<?= (int) ($s['voice_max_seconds'] ?? 300) ?>"></div>
     <div><label class="label" for="s-edit">Bearbeitungsfrist für Nachrichten (Minuten)</label><input id="s-edit" name="message_edit_minutes" type="number" min="0" max="10080" class="input" value="<?= (int) $s['message_edit_minutes'] ?>"><p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">0 = unbegrenzt.</p></div>

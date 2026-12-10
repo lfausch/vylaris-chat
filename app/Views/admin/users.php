@@ -160,6 +160,15 @@ $stateOf = static function (array $u): array {
       <div class="sm:col-span-2"><button class="btn btn-primary" type="submit">Konto anlegen</button></div>
     </form>
   </section>
+  <section class="card p-5 lg:col-span-2" aria-labelledby="h-import" id="import">
+    <h2 id="h-import" class="mb-1 text-base font-semibold">Mehrere Konten per CSV anlegen</h2>
+    <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Eine Zeile pro Person: <code class="kbd">Anzeigename;E-Mail;Rolle</code>. Die Rolle ist optional («Mitglied» oder «Administrator»), eine Kopfzeile ist erlaubt. Höchstens 100 Zeilen. Jede Person erhält eine E-Mail, um ein eigenes Passwort festzulegen.</p>
+    <form method="post" action="<?= e(url('admin/users/import')) ?>" enctype="multipart/form-data" class="flex flex-col gap-3 sm:flex-row sm:items-end">
+      <?= Csrf::field() ?>
+      <div class="sm:flex-1"><label class="label" for="csv-file">CSV-Datei</label><input id="csv-file" name="csv" type="file" accept=".csv,text/csv,text/plain" required class="input"></div>
+      <button class="btn btn-primary shrink-0" type="submit"><i class="bx bx-upload text-base" aria-hidden="true"></i>Importieren</button>
+    </form>
+  </section>
 </div>
 
 <section class="card mt-8 p-5" aria-labelledby="h-list">

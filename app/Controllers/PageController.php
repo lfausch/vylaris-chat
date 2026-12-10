@@ -21,6 +21,7 @@ final class PageController extends Controller
             'title' => Settings::get('company_name'),
             'csrf' => Csrf::token(),
             'isAdmin' => $user['role'] === 'admin',
+            'userAccent' => \App\Models\User::settings((int) $user['id'])['accent_color'] ?? null,
         ], null));
     }
 

@@ -157,6 +157,11 @@ $r->add('PUT', '/api/conversations/{id}/ai-context', [ConversationController::cl
     $r->add('POST', '/api/messages/{id}/forward', [MessageController::class, 'forward'], $api);
     $r->add('POST', '/api/messages/{id}/notes', [MessageController::class, 'saveNote'], $api);
 $r->add('GET', '/api/bookmarks', [ComfortController::class, 'bookmarks'], $api);
+$r->add('GET', '/api/conversations/{id}/pins', [ComfortController::class, 'pins'], $api);
+$r->add('PUT', '/api/messages/{id}/pin', [ComfortController::class, 'pin'], $api);
+$r->add('DELETE', '/api/messages/{id}/pin', [ComfortController::class, 'unpin'], $api);
+$r->add('GET', '/api/link-preview', [ComfortController::class, 'linkPreview'], $api);
+$r->add('GET', '/api/link-preview/image/{hash}', [ComfortController::class, 'linkPreviewImage'], $api);
 $r->add('PUT', '/api/messages/{id}/bookmark', [ComfortController::class, 'bookmark'], $api);
 $r->add('DELETE', '/api/messages/{id}/bookmark', [ComfortController::class, 'unbookmark'], $api);
 $r->add('GET', '/api/reminders', [ComfortController::class, 'reminders'], $api);
@@ -169,6 +174,7 @@ $r->add('DELETE', '/api/messages/{id}/reminder', [ComfortController::class, 'unr
     $r->add('GET', '/admin/users', [AdminController::class, 'users'], $admin);
     $r->add('POST', '/admin/users/invite', [AdminController::class, 'invite'], $admin);
     $r->add('POST', '/admin/users/create', [AdminController::class, 'createUser'], $admin);
+    $r->add('POST', '/admin/users/import', [AdminController::class, 'importUsers'], $admin);
     $r->add('POST', '/admin/users/{id}/update', [AdminController::class, 'updateUser'], $admin);
     $r->add('POST', '/admin/users/{id}/guest-access', [AdminController::class, 'guestAccess'], $admin);
     $r->add('POST', '/admin/users/{id}/action', [AdminController::class, 'userAction'], $admin);

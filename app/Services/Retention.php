@@ -34,6 +34,7 @@ final class Retention
         $stats['guests_expired'] = Auth::expireGuests();
         $stats['reminders_sent'] = Reminders::sweep(true);
         $stats['reminders_purged'] = Reminders::purgeOld();
+        LinkPreview::purge();
         Chat::expireMutes();
         $stats['status_expired'] = Database::exec("UPDATE users SET status_message = '', status_until = NULL WHERE status_until IS NOT NULL AND status_until <= ?", [now()]);
         $stats['meetings_expired'] = Meets::expireOld();

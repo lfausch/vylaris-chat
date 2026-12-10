@@ -4,20 +4,21 @@ import { api } from './api.js';
 import { store } from './store.js';
 import { renderRich, firstLink, linkCard } from './richtext.js';
 import {
-  h, icon, clear, userAvatar, convAvatar, timeOf, fullDate, dayLabel, dayKey, humanSize, uuid, throttle,
+  h, icon, clear, userAvatar, convAvatar, timeOf, fullDate, dayLabel, dayKey, humanSize, uuid, throttle, debounce,
   presenceLabel, relativeSeen, copyText, url, isMuted,
 } from './util.js';
-import { toast, confirmDialog, menu, emojiPicker, closeMenu, skeletonMessages } from './ui.js';
+import { recentEmojis, pushRecentEmoji, modal, toast, confirmDialog, menu, emojiPicker, closeMenu, skeletonMessages } from './ui.js';
 import { forwardDialog, reportDialog, lightbox } from './dialogs.js';
 import { voiceSupported, startVoice, cancelVoice, voiceRecording, voiceNode } from './voice.js';
 import { meetingNode, canStartMeeting, startMeeting } from './meets.js';
+import { saveConversation, loadConversation } from './offline.js';
 import { mutedSuffix, muteMenu, markUnread, toggleBookmark, reminderMenu } from './comfort.js';
 import { pollNode, eventNode, pollDialog, eventDialog, threadSummary, openThread, closeThread, threadMessage, threadIsOpenFor, queueDraft, canCreate } from './collab.js';
 
 const PAGE = 40;
 let root; // Hauptbereich
 let el = {}; // DOM-Referenzen
-let view = { convId: null, replyTo: null, editing: null, loadingOlder: false, loadingNewer: false, pendingNew: 0 };
+let view = { convId: null, replyTo: null, editing: null, loadingOlder: false, loadingNewer: false, pendingNew: 0, pins: [], pinIdx: 0, select: null };
 let tempId = 0;
 let readTimer = null;
 
@@ -33,7 +34,7 @@ export function initChat(container) {
       h('p', { class: 'mt-1.5 max-w-xs text-sm text-slate-500 dark:text-neutral-400' }, 'Starte einen neuen Chat oder öffne eine bestehende Unterhaltung in der Seitenleiste.')),
     h('button', { class: 'btn btn-primary', hidden: store.me?.role === 'guest' || null, onclick: () => store.emit('new-chat') }, icon('plus', 'text-lg'), 'Neue Unterhaltung'),
     h('ul', { class: 'hidden w-64 space-y-2 text-left text-xs text-slate-500 lg:block dark:text-neutral-400' },
-      hint(['Strg', 'K'], 'Suchen'), hint(['Strg', 'Alt', 'N'], 'Neue Unterhaltung'), hint(['Alt', '↑↓'], 'Chat wechseln')));
+      hint(['Strg', 'K'], 'Befehle und Suche'), hint(['Strg', 'Alt', 'N'], 'Neue Unterhaltung'), hint(['Alt', '↑↓'], 'Chat wechseln')));
 
   el.header = h('header', { class: 'flex h-16 shrink-0 items-center gap-3 border-b border-slate-200/80 bg-white/85 px-3 backdrop-blur sm:px-4 dark:border-neutral-800 dark:bg-neutral-900/85' });
   el.banner = h('div', { class: 'hidden items-center justify-center gap-2 bg-amber-100 px-3 py-1.5 text-xs font-medium text-amber-900 dark:bg-amber-950 dark:text-amber-200', role: 'status' }, icon('wifi-off', 'text-base'), 'Keine Verbindung: Nachrichten werden gesendet, sobald die Verbindung wieder steht.');
@@ -49,8 +50,10 @@ export function initChat(container) {
   el.dropHint = h('div', { class: 'pointer-events-none absolute inset-0 z-20 hidden items-center justify-center bg-accent/10 backdrop-blur-sm' },
     h('div', { class: 'rounded-2xl border-2 border-dashed border-accent bg-white px-8 py-6 text-center font-medium text-accent shadow-pop dark:bg-neutral-900' }, icon('cloud-upload', 'mb-1 block text-4xl'), 'Dateien hier ablegen'));
   buildComposer();
-  el.chat = h('div', { class: 'relative hidden h-full min-w-0 flex-1 flex-col', id: 'chat-pane' }, el.header, el.banner,
-    h('div', { class: 'relative flex min-h-0 flex-1 flex-col' }, el.list, el.jump), el.typing, el.composerWrap, el.dropHint);
+  el.pinBar = h('div', { class: 'hidden', id: 'pin-bar' });
+  el.selectBar = h('div', { class: 'hidden shrink-0 border-t border-slate-200 bg-white px-3 py-2.5 sm:px-6 dark:border-neutral-800 dark:bg-neutral-900', id: 'select-bar', role: 'toolbar', 'aria-label': 'Auswahl' });
+  el.chat = h('div', { class: 'relative hidden h-full min-w-0 flex-1 flex-col', id: 'chat-pane' }, el.header, el.pinBar, el.banner,
+    h('div', { class: 'relative flex min-h-0 flex-1 flex-col' }, el.list, el.jump), el.typing, el.composerWrap, el.selectBar, el.dropHint);
   root.append(el.empty, el.chat);
 
   // Drag & Drop
@@ -66,6 +69,8 @@ export function initChat(container) {
     addFiles([...e.dataTransfer.files]);
   });
 
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && view.select && !document.querySelector('[role=dialog]')) exitSelect(); });
+  store.on('forwarded', () => { if (view.select) exitSelect(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeMarkRead(); });
   window.addEventListener('focus', maybeMarkRead);
   store.on('active', renderHeader);
@@ -215,7 +220,8 @@ export async function openConversation(id, { around = null, focus = true } = {})
   const changed = store.activeId !== id;
   cancelVoice();
   store.activeId = id;
-  view = { convId: id, replyTo: null, editing: null, loadingOlder: false, loadingNewer: false, pendingNew: 0 };
+  view = { convId: id, replyTo: null, editing: null, loadingOlder: false, loadingNewer: false, pendingNew: 0, pins: [], pinIdx: 0, select: null };
+  renderSelectBar();
   store.mobileView = 'chat';
   el.empty.classList.replace('flex', 'hidden');
   el.chat.classList.replace('hidden', 'flex');
@@ -229,11 +235,13 @@ export async function openConversation(id, { around = null, focus = true } = {})
   restoreDraft();
   syncUrl();
   loadDetails(id);
+  refreshPins();
 
   const cache = store.cache(id);
   cache.lastReadAtOpen = c.last_read_message_id;
+  const firstMode = c.unread > 0 ? 'unread' : 'bottom';
   if (cache.loaded && around === null) {
-    renderList('bottom');
+    renderList(firstMode);
     syncNewer(id);
   } else {
     clear(el.list).append(skeletonMessages());
@@ -244,12 +252,23 @@ export async function openConversation(id, { around = null, focus = true } = {})
       cache.hasBefore = data.has_more_before;
       cache.hasAfter = data.has_more_after;
       cache.loaded = true;
+      if (!around) saveConversation(store.me.id, id, cache.items);
     } catch (e) {
       if (view.convId !== id) return;
+      const saved = e.status === 0 ? await loadConversation(store.me.id, id) : null;
+      if (view.convId !== id) return;
+      if (saved) {
+        cache.items = saved.messages;
+        cache.hasBefore = true;
+        cache.hasAfter = false;
+        renderList('bottom');
+        el.list.prepend(h('div', { class: 'mx-auto my-2 flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs text-amber-800 dark:bg-amber-500/10 dark:text-amber-200' }, icon('wifi-off', 'text-sm'), `Offline-Ansicht, Stand ${new Date(saved.at).toLocaleString('de-CH', { dateStyle: 'short', timeStyle: 'short' })}`));
+        return;
+      }
       clear(el.list).append(errorBox(e.message, () => openConversation(id, { around })));
       return;
     }
-    renderList(around ? { target: around } : 'bottom');
+    renderList(around ? { target: around } : firstMode);
   }
   if (focus && window.matchMedia('(min-width: 1024px)').matches) el.input?.focus();
   maybeMarkRead();
@@ -312,6 +331,7 @@ function mergeMessage(cache, m) {
 const seenIds = new Set();
 export function applyPolledMessages(list) {
   const incoming = [];
+  let pinsChanged = 0;
   const touched = new Set();
   for (const m of list) {
     if (m.thread_root_id) {
@@ -327,10 +347,13 @@ export function applyPolledMessages(list) {
     // Nur anhängen, wenn der Verlauf am Ende ist (sonst Lücke)
     const exists = cache.items.some((x) => x.id === m.id);
     if (!exists && cache.hasAfter) continue;
+    const before = cache.items.find((x) => x.id === m.id);
+    if (before && !!before.pinned !== !!m.pinned) pinsChanged = m.conversation_id;
     const added = mergeMessage(cache, m);
     touched.add(m.conversation_id);
     if (added && m.sender && m.sender.id !== store.me.id && m.kind !== 'system') incoming.push(m);
   }
+  if (pinsChanged && pinsChanged === view.convId) refreshPins();
   if (touched.has(view.convId)) {
     const stick = nearBottom();
     const added = incoming.filter((m) => m.conversation_id === view.convId).length;
@@ -389,11 +412,54 @@ function renderList(mode = 'keep') {
     el.list.scrollTop = el.list.scrollHeight;
   } else if (mode === 'keep') {
     el.list.scrollTop = el.list.scrollHeight - prevOffset;
+  } else if (mode === 'unread') {
+    const sep = el.list.querySelector('#unread-separator');
+    // Ungelesenes liegt über dem sichtbaren Ende: dorthin springen, sonst ans Ende (dann gilt es sofort als gelesen)
+    if (sep && el.list.scrollHeight - sep.offsetTop > el.list.clientHeight - 40) el.list.scrollTop = Math.max(0, sep.offsetTop - 56);
+    else el.list.scrollTop = el.list.scrollHeight;
   } else if (mode && mode.target) {
     const node = el.list.querySelector(`[data-mid="${mode.target}"]`);
-    if (node) { node.scrollIntoView({ block: 'center' }); flash(node); } else el.list.scrollTop = el.list.scrollHeight;
+    if (node) { node.scrollIntoView({ block: 'center' }); flash(node); markSearchHits(node); } else el.list.scrollTop = el.list.scrollHeight;
   }
+  if (view.hit && Date.now() < view.hit.until) { const n = el.list.querySelector(`[data-mid="${view.hit.id}"]`); if (n) highlightHits(n, view.hit.q); }
   updateJump();
+}
+
+/** Suchbegriff in der angesprungenen Nachricht hervorheben (nur Textknoten, ohne HTML zu erzeugen). */
+function markSearchHits(node) {
+  const q = (store.searchQuery || '').trim();
+  store.searchQuery = '';
+  if (q.length < 2) return;
+  view.hit = { id: Number(node.dataset.mid), q, until: Date.now() + 20000 };
+  highlightHits(node, q);
+}
+
+function highlightHits(node, q) {
+  for (const old of node.querySelectorAll('mark[data-hit]')) old.replaceWith(document.createTextNode(old.textContent));
+  if (q.length < 2) return;
+  const low = q.toLowerCase();
+  const walker = document.createTreeWalker(node.querySelector('.msg-text') || node, NodeFilter.SHOW_TEXT);
+  const texts = [];
+  while (walker.nextNode()) texts.push(walker.currentNode);
+  for (const t of texts) {
+    const v = t.nodeValue;
+    let i = v.toLowerCase().indexOf(low);
+    if (i < 0) continue;
+    const frag = document.createDocumentFragment();
+    let from = 0;
+    while (i >= 0) {
+      frag.append(v.slice(from, i));
+      const mk = document.createElement('mark');
+      mk.dataset.hit = '1';
+      mk.className = 'rounded bg-amber-300 px-0.5 text-slate-900';
+      mk.textContent = v.slice(i, i + q.length);
+      frag.append(mk);
+      from = i + q.length;
+      i = v.toLowerCase().indexOf(low, from);
+    }
+    frag.append(v.slice(from));
+    t.replaceWith(frag);
+  }
 }
 
 function flash(node) {
@@ -516,8 +582,9 @@ function messageNode(m, { continues, last, group }) {
     }
     for (const a of m.attachments) body.append(attachmentNode(a, own));
   }
-  const metaFlags = (m.bookmarked && !m.deleted) || (m.reminder_at && !m.deleted) || (m.edited_at && !m.deleted);
+  const metaFlags = (m.pinned && !m.deleted) || (m.bookmarked && !m.deleted) || (m.reminder_at && !m.deleted) || (m.edited_at && !m.deleted);
   const meta = (last || metaFlags || m._pending || m._state === 'failed') ? h('div', { class: `mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 ${own && !isCard ? 'text-white/75' : 'text-slate-400'}` },
+    m.pinned && !m.deleted ? h('span', { title: 'Angeheftet', class: 'inline-flex' }, icon('pin', 'text-sm')) : null,
     m.bookmarked && !m.deleted ? h('span', { title: 'Gemerkt', class: 'inline-flex' }, icon('bookmark', 'text-sm')) : null,
     m.reminder_at && !m.deleted ? h('span', { title: `Erinnerung ${fullDate(m.reminder_at)}`, class: 'inline-flex' }, icon('alarm', 'text-sm')) : null,
     m.edited_at && !m.deleted ? h('span', { title: `Bearbeitet ${fullDate(m.edited_at)}` }, 'bearbeitet') : null,
@@ -554,12 +621,189 @@ function messageNode(m, { continues, last, group }) {
     if (m.deleted || m._pending || e.target.closest('a,button,img')) return;
     if (window.matchMedia('(hover: none)').matches) messageMenu(m, body);
   });
+  // Doppelklick/Doppeltipp: schnelle Reaktion (zuletzt verwendete, sonst Daumen)
+  body.addEventListener('dblclick', (e) => {
+    if (m.deleted || m._pending || e.target.closest('a,button,img,input,audio,video,select')) return;
+    window.getSelection?.()?.removeAllRanges();
+    const quick = recentEmojis().find((x) => store.reactions.includes(x)) || '👍';
+    if (!(m.reactions || []).some((r) => r.mine && r.emoji === quick)) react(m, quick);
+  });
+  // Auf dem Smartphone: Nachricht nach rechts wischen = antworten
+  if (!m.deleted && !m._pending) swipeToReply(row, col, m);
   body.addEventListener('contextmenu', (e) => {
     if (m.deleted || m._pending || e.target.closest('a')) return;
     e.preventDefault();
     messageMenu(m, { x: e.clientX, y: e.clientY });
   });
+  if (view.select && !m.deleted && !m._pending) {
+    const on = view.select.has(m.id);
+    row.classList.add('cursor-pointer', 'rounded-xl', 'px-2', '-mx-2');
+    if (on) row.classList.add('bg-accent/10');
+    row.setAttribute('aria-selected', String(on));
+    row.prepend(h('span', { class: `mr-2.5 flex h-5 w-5 shrink-0 items-center justify-center self-center rounded-md border-2 text-sm ${on ? 'border-accent bg-accent text-white' : 'border-slate-300 dark:border-neutral-600'}`, 'aria-hidden': 'true' }, on ? icon('check', 'text-sm') : null));
+    row.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); toggleSelect(m); }, true);
+    row.addEventListener('contextmenu', (e) => e.stopPropagation(), true);
+  }
   return row;
+}
+
+// ----------------------------------------------------------- Angeheftete Nachrichten
+
+async function refreshPins() {
+  const id = view.convId;
+  const c = store.conv(id);
+  if (!id || !c || c.type === 'notes') { view.pins = []; renderPinBar(); return; }
+  try {
+    const res = await api.get(`/api/conversations/${id}/pins`);
+    if (view.convId !== id) return;
+    view.pins = res.pins;
+    view.pinIdx = Math.min(view.pinIdx, Math.max(0, view.pins.length - 1));
+  } catch { view.pins = []; }
+  renderPinBar();
+}
+
+function renderPinBar() {
+  clear(el.pinBar);
+  const pins = view.pins || [];
+  el.pinBar.classList.toggle('hidden', !pins.length);
+  if (!pins.length) return;
+  const p = pins[view.pinIdx] || pins[0];
+  el.pinBar.className = 'flex shrink-0 items-center gap-1 border-b border-slate-200/80 bg-white/90 px-3 py-1.5 sm:px-4 dark:border-neutral-800 dark:bg-neutral-900/90';
+  el.pinBar.append(
+    h('button', {
+      class: 'flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1 text-left transition hover:bg-slate-100 dark:hover:bg-neutral-800', 'aria-label': 'Zur angehefteten Nachricht springen',
+      onclick: () => { jumpToMessage(p.message_id); if (pins.length > 1) { view.pinIdx = (view.pinIdx + 1) % pins.length; renderPinBar(); } },
+    }, icon('pin', 'text-lg text-accent'),
+    h('span', { class: 'min-w-0' },
+      h('span', { class: 'block text-[11px] font-semibold text-accent' }, pins.length > 1 ? `Angeheftet ${view.pinIdx + 1} von ${pins.length}` : 'Angeheftet'),
+      h('span', { class: 'block truncate text-[13px]' }, h('span', { class: 'font-medium' }, `${p.sender_name}: `), p.preview))),
+    pins.length > 1 ? h('button', { class: 'btn-icon h-8 w-8 text-lg', 'aria-label': 'Alle angehefteten Nachrichten', title: 'Alle anzeigen', onclick: pinsDialog }, icon('list-ul')) : null);
+}
+
+function pinsDialog() {
+  const dlg = modal({
+    title: 'Angeheftete Nachrichten',
+    body: h('ul', { class: 'divide-y divide-slate-100 dark:divide-neutral-800' }, view.pins.map((p) => h('li', { class: 'flex items-start gap-3 py-2.5' },
+      h('button', { class: 'min-w-0 flex-1 text-left', onclick: () => { dlg.close(); jumpToMessage(p.message_id); } },
+        h('span', { class: 'block text-xs text-slate-500' }, `${p.sender_name} · ${fullDate(p.created_at)}`), h('span', { class: 'block text-sm' }, p.preview)),
+      h('button', { class: 'btn-icon h-8 w-8 text-lg', 'aria-label': 'Anheftung lösen', title: 'Anheftung lösen', onclick: async () => { await unpin(p.message_id); dlg.close(); } }, icon('x'))))),
+  });
+}
+
+async function unpin(id) {
+  try { await api.del(`/api/messages/${id}/pin`); const it = findMsg(id); if (it) it.pinned = false; await refreshPins(); renderList('keep'); } catch (e) { toast(e.message, 'error'); }
+}
+
+async function togglePin(m) {
+  try {
+    if (m.pinned) await api.del(`/api/messages/${m.id}/pin`); else await api.put(`/api/messages/${m.id}/pin`, {});
+    m.pinned = !m.pinned;
+    toast(m.pinned ? 'Nachricht angeheftet.' : 'Anheftung gelöst.', 'success', 2000);
+    await refreshPins();
+    renderList('keep');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+// ------------------------------------------------------------ Mehrfachauswahl
+
+function enterSelect(m) {
+  view.select = new Set([m.id]);
+  renderSelectBar();
+  renderList('keep');
+}
+
+function exitSelect() {
+  if (!view.select) return;
+  view.select = null;
+  renderSelectBar();
+  renderList('keep');
+}
+
+function toggleSelect(m) {
+  if (!view.select) return;
+  if (view.select.has(m.id)) view.select.delete(m.id); else view.select.add(m.id);
+  if (!view.select.size) { exitSelect(); return; }
+  renderSelectBar();
+  renderList('keep');
+}
+
+function selectedMessages() {
+  const items = store.msgs.get(view.convId)?.items || [];
+  return items.filter((x) => view.select?.has(x.id)).sort((a, b) => a.id - b.id);
+}
+
+function renderSelectBar() {
+  if (!el.selectBar) return;
+  clear(el.selectBar);
+  const on = !!view.select;
+  el.selectBar.classList.toggle('hidden', !on);
+  el.selectBar.classList.toggle('flex', on);
+  el.composerWrap.classList.toggle('hidden', on);
+  if (!on) return;
+  const c = store.active;
+  const sel = selectedMessages();
+  const own = sel.filter((x) => x.sender?.id === store.me.id);
+  const canDeleteAll = sel.length > 0 && (own.length === sel.length || (c?.type === 'group' && ['admin', 'moderator'].includes(c.role)));
+  const act = (ic, label, fn, danger = false, disabled = false) => h('button', { class: `btn btn-secondary btn-sm ${danger ? '!border-red-200 !text-red-600 dark:!border-red-900' : ''}`, type: 'button', disabled: disabled || null, 'aria-label': label, onclick: fn }, icon(ic, 'text-base'), h('span', { class: 'hidden sm:inline' }, label));
+  el.selectBar.append(
+    h('button', { class: 'btn-icon', 'aria-label': 'Auswahl beenden', title: 'Auswahl beenden (Esc)', onclick: exitSelect }, icon('x')),
+    h('span', { class: 'mr-auto text-sm font-semibold', role: 'status' }, `${sel.length} ausgewählt`),
+    act('copy', 'Kopieren', async () => {
+      const text = sel.filter((x) => x.body).map((x) => `${x.sender?.display_name || 'System'}: ${x.body}`).join('\n');
+      toast((await copyText(text)) ? 'In die Zwischenablage kopiert.' : 'Kopieren nicht möglich.', 'success', 2000);
+    }, false, !sel.some((x) => x.body)),
+    act('bookmark', 'Merken', async () => {
+      let n = 0;
+      for (const x of sel) { if (x.bookmarked || x.kind === 'meeting') continue; try { await api.put(`/api/messages/${x.id}/bookmark`, {}); x.bookmarked = true; n++; } catch (e) { toast(e.message, 'error'); break; } }
+      if (n) toast(`${n} Nachricht${n > 1 ? 'en' : ''} gemerkt.`, 'success', 2000);
+      exitSelect();
+    }),
+    act('share', 'Weiterleiten', () => { forwardDialog(sel); }, false, !sel.some((x) => x.kind === 'text')),
+    act('trash', 'Löschen', () => deleteMany(sel), true, !canDeleteAll));
+}
+
+async function deleteMany(sel) {
+  const ok = await confirmDialog({
+    title: sel.length > 1 ? `${sel.length} Nachrichten löschen?` : 'Nachricht löschen?',
+    text: 'Die Nachrichten und ihre Anhänge werden für alle Mitglieder endgültig gelöscht. Das lässt sich nicht rückgängig machen.',
+    confirmLabel: 'Löschen', danger: true,
+  });
+  if (!ok) return;
+  let failed = 0;
+  for (const m of sel) {
+    try {
+      await api.del(`/api/messages/${m.id}`);
+      const it = findMsg(m.id);
+      if (it) { it.deleted = true; it.body = ''; it.attachments = []; it.reactions = []; it.mentions = []; }
+    } catch { failed++; }
+  }
+  toast(failed ? `${sel.length - failed} gelöscht, ${failed} nicht möglich.` : `${sel.length} Nachricht${sel.length > 1 ? 'en' : ''} gelöscht.`, failed ? 'warn' : 'success', 2500);
+  exitSelect();
+}
+
+function swipeToReply(row, col, m) {
+  let x0 = 0, y0 = 0, dx = 0, active = false, locked = false;
+  row.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1 || e.target.closest('input,audio,video,[role=slider]')) return;
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; dx = 0; active = true; locked = false;
+  }, { passive: true });
+  row.addEventListener('touchmove', (e) => {
+    if (!active) return;
+    const mx = e.touches[0].clientX - x0, my = e.touches[0].clientY - y0;
+    if (!locked) { if (Math.abs(my) > 10 && Math.abs(my) > Math.abs(mx)) { active = false; return; } if (mx > 12 && mx > Math.abs(my)) locked = true; else return; }
+    dx = Math.max(0, Math.min(mx, 90));
+    col.style.transform = `translateX(${dx}px)`;
+  }, { passive: true });
+  const end = () => {
+    if (!active) return;
+    active = false;
+    col.style.transition = 'transform .15s';
+    col.style.transform = '';
+    setTimeout(() => { col.style.transition = ''; }, 170);
+    if (locked && dx > 60) { navigator.vibrate?.(10); startReply(m); }
+  };
+  row.addEventListener('touchend', end);
+  row.addEventListener('touchcancel', end);
 }
 
 function attachmentNode(a, own) {
@@ -586,14 +830,18 @@ function attachmentNode(a, own) {
 function findMsg(id) { return store.msgs.get(view.convId)?.items.find((m) => m.id === id); }
 
 function reactionPicker(m, anchor) {
-  const row = h('div', { class: 'flex gap-0.5 p-1.5' }, store.reactions.map((e) => h('button', {
+  const recent = recentEmojis().filter((e) => store.reactions.includes(e));
+  const ordered = [...recent, ...store.reactions.filter((e) => !recent.includes(e))];
+  const row = h('div', { class: 'grid max-w-[18rem] grid-cols-8 gap-0.5 p-1.5' }, ordered.map((e) => h('button', {
     class: 'flex h-9 w-9 items-center justify-center rounded-lg text-xl transition hover:scale-110 hover:bg-slate-100 dark:hover:bg-neutral-700', 'aria-label': `Mit ${e} reagieren`,
     onclick: () => { closeMenu(); react(m, e); },
   }, e)));
+  if (recent.length) row.title = 'Zuletzt verwendete stehen vorn';
   import('./ui.js').then(({ openPopover }) => openPopover(anchor, row));
 }
 
 async function react(m, emoji) {
+  pushRecentEmoji(emoji);
   try {
     const res = await api.post(`/api/messages/${m.id}/reactions`, { emoji });
     const cache = store.msgs.get(m.conversation_id);
@@ -626,6 +874,8 @@ function messageMenu(m, anchor) {
     m.kind === 'text' ? { label: 'Weiterleiten', icon: 'share', onClick: () => forwardDialog(m) } : null,
     m.kind === 'text' && store.active?.type !== 'notes' && store.me?.role !== 'guest' ? { label: 'In Notizen speichern', icon: 'note', onClick: () => saveToNotes(m) } : null,
     m.kind !== 'meeting' ? { label: m.bookmarked ? 'Markierung entfernen' : 'Merken', icon: 'bookmark', onClick: () => toggleBookmark(m, () => renderList('keep')) } : null,
+    m.kind !== 'meeting' && c.type !== 'notes' && !m.thread_root_id ? { label: m.pinned ? 'Anheftung lösen' : 'Im Chat anheften', icon: 'pin', onClick: () => togglePin(m) } : null,
+    { label: 'Mehrere auswählen', icon: 'select-multiple', onClick: () => enterSelect(m) },
     { label: m.reminder_at ? 'Erinnerung ändern …' : 'Erinnere mich …', icon: 'alarm', onClick: () => reminderMenu(m, anchor, () => renderList('keep')) },
     !own && m.sender ? { label: 'Ab hier als ungelesen markieren', icon: 'envelope', onClick: () => unreadAndLeave(c, m.id) } : null,
     canEdit(m) && m.body ? { divider: true } : null,
@@ -663,7 +913,7 @@ function startEdit(m) {
 
 export function jumpToMessage(id) {
   const node = el.list.querySelector(`[data-mid="${id}"]`);
-  if (node) { node.scrollIntoView({ block: 'center', behavior: 'smooth' }); flash(node); return; }
+  if (node) { node.scrollIntoView({ block: 'center', behavior: 'smooth' }); flash(node); markSearchHits(node); return; }
   const cid = view.convId;
   const cache = store.cache(cid);
   cache.loaded = false;
@@ -796,6 +1046,12 @@ function onKeydown(e) {
     if (view.editing || view.replyTo) { e.preventDefault(); cancelBars(); }
     return;
   }
+  if (mod && e.key === 'ArrowUp') {
+    const cache = store.msgs.get(view.convId);
+    const mine = [...(cache?.items || [])].reverse().find((m) => m.sender?.id === store.me.id && canEdit(m) && m.body && !m._pending);
+    if (mine && !view.editing) { e.preventDefault(); saveDraft(); startEdit(mine); }
+    return;
+  }
   if (e.key === 'ArrowUp' && !el.input.value) {
     const cache = store.msgs.get(view.convId);
     const mine = [...(cache?.items || [])].reverse().find((m) => m.sender?.id === store.me.id && canEdit(m) && m.body && !m._pending);
@@ -847,7 +1103,9 @@ function saveDraft() {
   d.replyTo = view.replyTo;
   store.drafts.set(view.convId, d);
   if (!view.editing) queueDraft(view.convId, 0, el.input.value, view.replyTo?.id || null);
+  announceDrafts();
 }
+const announceDrafts = debounce(() => store.emit('drafts'), 350);
 function restoreDraft() {
   const d = store.drafts.get(view.convId) || {};
   el.input.value = d.text || '';
@@ -933,9 +1191,13 @@ function addFiles(files) {
       continue;
     }
     if (file.size === 0) { toast(`„${file.name}“ ist leer.`, 'error'); continue; }
-    const item = { key: uuid(), name: file.name || 'Datei', size: file.size, progress: 0, status: 'uploading', attachment: null, xhr: null, error: '' };
+    const isImg = /^image\/(png|jpe?g|gif|webp)$/i.test(file.type || '');
+    // Eingefügte Bildschirmfotos heissen oft nur «image.png»: sprechenden Namen vergeben
+    const nm = file.name && !/^image\.(png|jpe?g|gif|webp)$/i.test(file.name) ? file.name : (isImg ? `Bild ${new Date().toLocaleString('de-CH').replace(/[\/:,]/g, '-').replace(/\s+/g, '_')}.${(file.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}` : (file.name || 'Datei'));
+    const item = { key: uuid(), name: nm, size: file.size, progress: 0, status: 'uploading', attachment: null, xhr: null, error: '', preview: isImg ? URL.createObjectURL(file) : '' };
     list.push(item);
-    api.upload(`/api/conversations/${convId}/uploads`, file, (p, xhr) => {
+    const upFile = nm === file.name ? file : new File([file], nm, { type: file.type });
+    api.upload(`/api/conversations/${convId}/uploads`, upFile, (p, xhr) => {
       if (xhr) item.xhr = xhr;
       item.progress = p;
       if (view.convId === convId) renderAttachments();
@@ -952,10 +1214,13 @@ function renderAttachments() {
   el.attachList.classList.toggle('hidden', !list.length);
   for (const it of list) {
     const bar = it.status === 'uploading' ? h('span', { class: 'mt-1 block h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-neutral-700' }, h('span', { class: 'block h-full rounded-full bg-accent transition-all', style: { width: `${Math.round(it.progress * 100)}%` } })) : null;
-    el.attachList.append(h('div', { class: `flex w-52 items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs ${it.status === 'error' ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'border-slate-200 bg-slate-50 dark:border-neutral-700 dark:bg-neutral-900'}` },
-      icon(it.voice ? 'microphone' : it.attachment?.is_image ? 'image' : 'file', 'text-xl'),
+    const lead = it.preview
+      ? h('img', { src: it.preview, alt: '', class: 'h-10 w-10 shrink-0 rounded-lg object-cover' })
+      : icon(it.voice ? 'microphone' : it.attachment?.is_image ? 'image' : 'file', 'text-xl');
+    el.attachList.append(h('div', { class: `flex w-56 items-center gap-2 rounded-xl border px-2 py-1.5 text-xs ${it.status === 'error' ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300' : 'border-slate-200 bg-slate-50 dark:border-neutral-700 dark:bg-neutral-900'}` },
+      lead,
       h('span', { class: 'min-w-0 flex-1' }, h('span', { class: 'block truncate font-medium' }, it.name), h('span', { class: 'block opacity-70' }, it.status === 'error' ? it.error : (it.status === 'uploading' ? `${Math.round(it.progress * 100)} %` : humanSize(it.size))), bar),
-      h('button', { class: 'btn-icon h-6 w-6 text-base', 'aria-label': `${it.name} entfernen`, onclick: () => { it.xhr?._abort?.(); const l = attachments(); l.splice(l.indexOf(it), 1); renderAttachments(); } }, icon('x'))));
+      h('button', { class: 'btn-icon h-6 w-6 text-base', 'aria-label': `${it.name} entfernen`, onclick: () => { it.xhr?._abort?.(); if (it.preview) URL.revokeObjectURL(it.preview); const l = attachments(); l.splice(l.indexOf(it), 1); renderAttachments(); } }, icon('x'))));
   }
 }
 

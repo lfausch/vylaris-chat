@@ -5,14 +5,18 @@ import { store } from './store.js';
 import { h, icon, state, clear } from './util.js';
 import { skeletonList, toast, closeMenu } from './ui.js';
 import { initChat, openConversation } from './chat.js';
-import { initSidebar, focusSearch } from './sidebar.js';
+import { initSidebar, focusSearch, openDirect, searchFor, logout } from './sidebar.js';
+import { initResizer, toggleSidebar } from './layout.js';
+import { openPalette } from './palette.js';
 import { initDetails } from './details.js';
 import { initThreads, loadDrafts } from './collab.js';
 import { startPolling, refreshTitle } from './poll.js';
 import { initViewport } from './viewport.js';
 import { acceptCall } from './meets.js';
 import { registerServiceWorker, syncPush, clearBadge } from './push.js';
-import { newChatDialog, shortcutsDialog } from './dialogs.js';
+import { newChatDialog, shortcutsDialog, settingsDialog, applyDensity, loadDensity, applyAccent } from './dialogs.js';
+import { savedDialog } from './comfort.js';
+import { markRead } from './chat.js';
 
 state.base = document.querySelector('meta[name="app-base"]')?.content || '';
 const app = document.getElementById('app');
@@ -28,7 +32,7 @@ function fatal(message) {
 
 function buildLayout() {
   clear(app);
-  const sidebar = h('aside', { id: 'sidebar', class: 'flex w-full shrink-0 flex-col border-r border-slate-200 bg-white lg:flex lg:w-80 xl:w-[22rem] dark:border-neutral-800 dark:bg-neutral-900', 'aria-label': 'Unterhaltungen' });
+  const sidebar = h('aside', { id: 'sidebar', class: 'relative flex w-full shrink-0 flex-col border-r border-slate-200/80 bg-white lg:flex lg:w-[var(--sidebar-w,21rem)] dark:border-neutral-800 dark:bg-neutral-900', 'aria-label': 'Unterhaltungen' });
   const main = h('main', { id: 'main', class: 'hidden min-w-0 flex-1 bg-white lg:flex dark:bg-neutral-900' });
   const details = h('aside', { id: 'details', class: 'hidden', 'aria-label': 'Details' });
   const thread = h('aside', { id: 'thread', class: 'hidden', 'aria-label': 'Thread' });
@@ -72,10 +76,34 @@ function navigate(delta) {
   if (next) openConversation(next.id);
 }
 
+function commandPalette() {
+  const theme = (v) => { window.__setTheme?.(v); api.patch('/api/me/settings', { theme: v }).catch(() => {}); };
+  const actions = [
+    { label: 'Neue Unterhaltung', icon: 'edit-alt', hint: 'Strg+Alt+N', run: () => newChatDialog(), keywords: 'chat nachricht schreiben' },
+    { label: 'Neue Gruppe erstellen', icon: 'group', run: () => newChatDialog('group') },
+    { label: 'Gemerkt und Erinnerungen', icon: 'bookmarks', run: () => savedDialog(), keywords: 'merkliste lesezeichen' },
+    { label: 'Alle Unterhaltungen als gelesen markieren', icon: 'check-double', run: async () => { for (const c of [...store.conversations.values()]) if (c.unread > 0) await markRead(c.id); toast('Alles als gelesen markiert.', 'success', 2000); } },
+    { label: 'Seitenleiste ein-/ausklappen', icon: 'sidebar', hint: 'Strg+\\', run: () => toggleSidebar() },
+    { label: 'Dichte: kompakt', icon: 'collapse-vertical', run: () => { try { localStorage.setItem('vl.density', 'compact'); } catch { /* egal */ } applyDensity('compact'); }, keywords: 'darstellung' },
+    { label: 'Dichte: komfortabel', icon: 'expand-vertical', run: () => { try { localStorage.setItem('vl.density', 'comfortable'); } catch { /* egal */ } applyDensity('comfortable'); }, keywords: 'darstellung' },
+    { label: 'Design: hell', icon: 'sun', run: () => theme('light'), keywords: 'darstellung farbschema' },
+    { label: 'Design: dunkel', icon: 'moon', run: () => theme('dark'), keywords: 'darstellung farbschema' },
+    { label: 'Design: System', icon: 'desktop', run: () => theme('system'), keywords: 'darstellung farbschema' },
+    { label: 'Einstellungen', icon: 'cog', run: () => settingsDialog() },
+    { label: 'Darstellung und Akzentfarbe', icon: 'palette', run: () => settingsDialog('appearance') },
+    { label: 'Mein Profil und Status', icon: 'user', run: () => settingsDialog('profile'), keywords: 'statusmeldung' },
+    { label: 'Tastenkürzel', icon: 'command', hint: '?', run: () => shortcutsDialog() },
+    ...(store.me.role === 'admin' ? [{ label: 'Administration', icon: 'shield', run: () => { location.href = `${state.base}/admin`; } }] : []),
+    { label: 'Abmelden', icon: 'log-out', run: logout },
+  ];
+  openPalette({ actions, openConversation: (id) => store.emit('open-conversation', { id }), openDirect, searchMessages: searchFor });
+}
+
 function shortcuts() {
   document.addEventListener('keydown', (e) => {
     const mod = e.ctrlKey || e.metaKey;
-    if (mod && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); closeMenu(); focusSearch(); return; }
+    if (mod && !e.altKey && e.key.toLowerCase() === 'k') { e.preventDefault(); closeMenu(); commandPalette(); return; }
+    if (mod && !e.altKey && e.key === '\\') { e.preventDefault(); toggleSidebar(); return; }
     if (mod && e.altKey && e.key.toLowerCase() === 'n') { e.preventDefault(); newChatDialog(); return; }
     if (e.altKey && !mod && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) { e.preventDefault(); navigate(e.key === 'ArrowDown' ? 1 : -1); return; }
     const t = e.target;
@@ -108,6 +136,9 @@ async function main() {
 
   clear(parts.sidebar);
   initSidebar(parts.sidebar);
+  initResizer(parts.sidebar);
+  applyDensity(loadDensity());
+  if (store.me.settings?.accent_color) applyAccent(store.me.settings.accent_color);
   initChat(parts.main);
   const empty = document.getElementById('chat-empty');
   empty.classList.replace('hidden', 'flex');

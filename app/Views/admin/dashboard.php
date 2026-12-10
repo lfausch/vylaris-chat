@@ -10,6 +10,13 @@ $card = static function (string $label, string|int $value, string $icon, ?string
   </<?= $href ? 'a' : 'div' ?>>
 <?php };
 ?>
+<section aria-label="Schnellzugriff" class="mb-5 flex flex-wrap gap-2">
+  <a class="btn btn-primary btn-sm" href="<?= e(url('admin/users#h-invite')) ?>"><i class="bx bx-user-plus text-base" aria-hidden="true"></i>Benutzer einladen</a>
+  <a class="btn btn-secondary btn-sm" href="<?= e(url('admin/users#import')) ?>"><i class="bx bx-spreadsheet text-base" aria-hidden="true"></i>Mehrere per CSV</a>
+  <a class="btn btn-secondary btn-sm" href="<?= e(url('admin/groups')) ?>"><i class="bx bx-group text-base" aria-hidden="true"></i>Gruppen</a>
+  <a class="btn btn-secondary btn-sm" href="<?= e(url('admin/backup')) ?>"><i class="bx bx-archive text-base" aria-hidden="true"></i>Backup</a>
+  <a class="btn btn-secondary btn-sm" href="<?= e(url('admin/settings')) ?>"><i class="bx bx-cog text-base" aria-hidden="true"></i>Einstellungen</a>
+</section>
 <section aria-label="Kennzahlen" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
   <?php $card('Aktive Benutzer', $stats['users_active'], 'user', $stats['online'] . ' online · ' . $stats['admins'] . ' Administratoren', 'admin/users'); ?>
   <?php $card('Gruppen', $stats['groups'], 'group', $stats['directs'] . ' Einzelchats', 'admin/groups'); ?>
@@ -17,6 +24,36 @@ $card = static function (string $label, string|int $value, string $icon, ?string
   <?php $card('Dateien', $stats['files'], 'folder', human_size($stats['file_bytes']) . ' belegt'); ?>
   <?php $card('Offene Meldungen', $stats['reports_open'], 'flag', 'Gemeldete Nachrichten zur Prüfung', 'admin/reports'); ?>
   <?php $card('Offene Einladungen', $stats['invitations'], 'envelope', $stats['users_unverified'] . ' Konten ohne bestätigte E-Mail', 'admin/users'); ?>
+</section>
+<?php
+// Verlauf: drei kleine Säulendiagramme (reines SVG, ohne Skript). Skala je Diagramm, Tageswerte als Hinweistext.
+$spark = static function (string $title, array $vals, array $days, string $icon): void {
+    $max = max(1, max($vals));
+    $w = 280;
+    $h = 64;
+    $n = count($vals);
+    $bw = $w / $n;
+    $sum = array_sum($vals);
+    $label = $title . ': ' . $sum . ' in 14 Tagen';
+    ?>
+    <div class="card p-5">
+      <div class="flex items-start justify-between gap-3">
+        <div><p class="text-sm font-medium text-slate-600 dark:text-neutral-300"><?= e($title) ?></p><p class="text-2xl font-semibold tracking-tight"><?= (int) $sum ?></p><p class="text-xs text-slate-500 dark:text-neutral-400">in 14 Tagen · Spitze <?= (int) max($vals) ?></p></div>
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-accent/10 text-xl text-accent"><i class="bx bx-<?= e($icon) ?>" aria-hidden="true"></i></span>
+      </div>
+      <svg viewBox="0 0 <?= $w ?> <?= $h ?>" class="mt-3 h-16 w-full text-accent" role="img" aria-label="<?= e($label) ?>" preserveAspectRatio="none">
+        <?php foreach ($vals as $i => $v): $bh = $v > 0 ? max(2, ($v / $max) * ($h - 4)) : 1; ?>
+          <rect x="<?= round($i * $bw + 2, 1) ?>" y="<?= round($h - $bh, 1) ?>" width="<?= round($bw - 4, 1) ?>" height="<?= round($bh, 1) ?>" rx="2" fill="currentColor" opacity="<?= $v > 0 ? ($i === $n - 1 ? '1' : '.65') : '.2' ?>"><title><?= e(date('d.m.', strtotime($days[$i]))) ?>: <?= (int) $v ?></title></rect>
+        <?php endforeach; ?>
+      </svg>
+      <div class="mt-1 flex justify-between text-[11px] text-slate-400"><span><?= e(date('d.m.', strtotime($days[0]))) ?></span><span>heute</span></div>
+    </div>
+<?php };
+?>
+<section aria-label="Verlauf der letzten 14 Tage" class="mt-6 grid gap-4 md:grid-cols-3">
+  <?php $spark('Nachrichten', $series['messages'], $series['days'], 'message-rounded-dots'); ?>
+  <?php $spark('Neue Konten', $series['users'], $series['days'], 'user-plus'); ?>
+  <?php $spark('Neue Dateien', $series['files'], $series['days'], 'file'); ?>
 </section>
 <?php if ($stats['failed_logins'] > 0): ?>
   <p class="mt-4 text-sm text-slate-600 dark:text-neutral-300"><i class="bx bx-info-circle align-middle text-base" aria-hidden="true"></i> <?= (int) $stats['failed_logins'] ?> fehlgeschlagene Anmeldeversuche in den letzten 24 Stunden. <a class="font-medium text-accent hover:underline" href="<?= e(url('admin/logs?action=login')) ?>">Protokoll ansehen</a></p>

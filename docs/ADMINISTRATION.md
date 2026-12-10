@@ -4,12 +4,13 @@ Die Administration erreichst du als Administrator über dein Profilmenü unten l
 
 ## Übersicht
 
-Kennzahlen (Benutzer, Gruppen, Nachrichten, Dateien, offene Meldungen), Systemzustand (PHP, HTTPS, SMTP, Speicherplatz, letzte Bereinigung, Backup, 2FA der Administratoren) und die letzten Ereignisse.
+Schnellzugriff (Einladen, CSV-Import, Gruppen, Backup, Einstellungen), Kennzahlen (Benutzer, Gruppen, Nachrichten, Dateien, offene Meldungen), Verlauf der letzten 14 Tage (Nachrichten, neue Konten, neue Dateien), Systemzustand (PHP, HTTPS, SMTP, Speicherplatz, letzte Bereinigung, Backup, 2FA der Administratoren) und die letzten Ereignisse.
 
 ## Benutzer
 
 - **Einladen:** Person erhält einen Link (7 Tage gültig) und legt Name und Passwort selbst fest. Die E-Mail-Adresse gilt dadurch als bestätigt. Ohne funktionierendes SMTP zeigt die Seite den Link zur manuellen Weitergabe.
 - **Konto anlegen:** Ohne Anfangspasswort erhält die Person eine E-Mail, um eines zu setzen (empfohlen). Mit Anfangspasswort musst du es sicher übermitteln.
+- **Mehrere Konten per CSV:** Unter «Benutzer» eine Datei mit einer Zeile pro Person hochladen (`Anzeigename;E-Mail;Rolle`, Rolle optional, Kopfzeile erlaubt, höchstens 100 Zeilen). Jede Person erhält eine E-Mail, um selbst ein Passwort festzulegen; ungültige oder bereits vorhandene Zeilen werden übersprungen und in der Rückmeldung genannt.
 - **Gäste:** Rolle «Gast» für externe Personen (Einladung, direkt anlegen oder Rolle ändern; auch im Assistenten). Ein Gast braucht mindestens eine Gruppe und einen Ablauf (Standard 30 Tage, höchstens 365). Gäste sehen nur ihre Gruppen, haben keine Direktchats, sehen keine E-Mail-Adressen und können weder Gruppen, Umfragen noch Termine erstellen; in der Benutzerliste erscheinen sie mit «bis <Datum>». Auf der Bearbeitungsseite eines Gasts lassen sich Ablaufdatum und Gruppen anpassen. Nach Ablauf wird das Konto automatisch deaktiviert (beim nächsten Anmeldeversuch bzw. durch den Hintergrundlauf); mit neuem Datum ist es wieder nutzbar.
 - **Verwalten:** Name, E-Mail, Rolle ändern; Passwort-Link senden; Bestätigungs-Mail erneut senden oder manuell bestätigen; alle Sitzungen beenden; deaktivieren/aktivieren; löschen.
 - **Löschen = Anonymisieren:** Name, E-Mail und Bild werden entfernt, Sitzungen beendet. Bisherige Nachrichten bleiben als „Gelöschter Benutzer“ erhalten (DSG: Personenbezug wird entfernt).
@@ -47,6 +48,8 @@ Mitglieder können fremde Nachrichten melden. Du siehst ausschliesslich die geme
 - **Organisation:** Firmenname, Akzentfarbe (zu helle Farben werden abgelehnt, damit weisse Schrift lesbar bleibt), Logo, Selbstregistrierung (aus Standardeinstellung), erlaubte E-Mail-Domains, E-Mail-Bestätigung.
 - **System:** maximale Dateigrösse (begrenzt durch PHP-Limits des Servers), Bearbeitungsfrist für Nachrichten, Aufbewahrungsfristen für Nachrichten und Protokoll, E-Mail-Benachrichtigungen insgesamt.
 - **SMTP:** Server, Port, Verschlüsselung, Zugangsdaten (Passwort wird mit dem Anwendungsschlüssel verschlüsselt gespeichert). „Testen“ prüft die Verbindung oder sendet eine Testmail, ohne vorher zu speichern.
+- **Link-Vorschau:** Zeigt für Links in Nachrichten Titel, Beschreibung und Bild. Der Abruf erfolgt nur durch den Server (nie durch den Browser), blockiert interne Adressen und wird 14 Tage zwischengespeichert. Abschaltbar unter «System».
+- **Suche:** Das Suchfeld oben filtert die Einstellungen nach Stichwort.
 - **Wartung:** Bereinigung manuell auslösen.
 
 ### Aufbewahrung
