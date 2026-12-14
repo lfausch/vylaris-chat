@@ -1,0 +1,123 @@
+# Gemeinsamer Ablauf der drei Release-Workflows (beta-release, stable-release, beta-bypass).
+# Wird ausschliesslich von diesen aufgerufen (workflow_call) und löst nie von selbst etwas aus.
+name: _release (gemeinsamer Ablauf)
+
+on:
+  workflow_call:
+    inputs:
+      mode:
+        description: beta, stable oder bypass
+        type: string
+        required: true
+      source_branch:
+        type: string
+        required: true
+      target_branch:
+        type: string
+        required: true
+      version:
+        type: string
+        required: false
+        default: ''
+      reason:
+        type: string
+        required: false
+        default: ''
+    secrets:
+      RELEASE_TOKEN:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    services:
+      db:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+          MARIADB_DATABASE: ci
+        ports: ['3306:3306']
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - name: Quellbranch prüfen
+        run: |
+          gh api "repos/${{ github.repository }}/branches/${{ inputs.source_branch }}" --jq .commit.sha > /dev/null \
+            || { echo "::error::Der Quellbranch '${{ inputs.source_branch }}' existiert nicht."; exit 1; }
+
+      - name: Auschecken (Quellbranch, vollständige Historie und Tags)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_branch }}
+          fetch-depth: 0
+          fetch-tags: true
+          # Mit RELEASE_TOKEN (Fine-grained PAT oder GitHub-App) sind auch Branches mit Schutzregeln
+          # und Commits mit Änderungen an .github/workflows möglich. Ohne: Standard-GITHUB_TOKEN.
+          token: ${{ secrets.RELEASE_TOKEN || github.token }}
+
+      - name: Quellcommit festhalten
+        id: src
+        run: |
+          sha="$(git rev-parse HEAD)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Quelle: ${{ inputs.source_branch }} @ $sha"
+
+      - name: Version, Tag und Zielbranch planen
+        id: plan
+        env:
+          VERSION_INPUT: ${{ inputs.version }}
+        run: .github/scripts/plan.sh '${{ inputs.mode }}' '${{ steps.src.outputs.sha }}' "$VERSION_INPUT"
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, curl, zip, pdo_mysql, intl, gd, fileinfo, openssl
+          tools: none
+
+      - name: Qualitätsprüfungen
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: '3306'
+          DB_NAME: ci
+          DB_USER: root
+          DB_PASS: ci
+        run: .github/scripts/quality.sh
+
+      - name: Release-Notizen
+        env:
+          RELEASE_REASON: ${{ inputs.reason }}
+        run: |
+          .github/scripts/notes.sh '${{ inputs.mode }}' '${{ steps.plan.outputs.tag }}' '${{ steps.src.outputs.sha }}' \
+            '${{ steps.plan.outputs.base }}' '${{ inputs.source_branch }}' '${{ steps.plan.outputs.target }}' "$RUNNER_TEMP/notes.md"
+
+      - name: Zielbranch und Tag setzen (Fast-Forward, atomar)
+        run: |
+          .github/scripts/promote.sh '${{ steps.src.outputs.sha }}' '${{ steps.plan.outputs.target }}' '${{ steps.plan.outputs.tag }}' \
+            '${{ steps.plan.outputs.title }} (${{ steps.plan.outputs.kind }}) aus ${{ inputs.source_branch }}'
+
+      - name: GitHub-Release veröffentlichen
+        run: .github/scripts/publish.sh '${{ steps.plan.outputs.tag }}' '${{ steps.plan.outputs.title }}' "$RUNNER_TEMP/notes.md" '${{ steps.plan.outputs.prerelease }}'
+
+      - name: Zusammenfassung
+        if: always() && steps.plan.outcome == 'success'
+        run: |
+          {
+            echo "## ${{ steps.plan.outputs.title }}"
+            echo
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Typ | ${{ steps.plan.outputs.kind }} |"
+            echo "| Quelle | \`${{ inputs.source_branch }}\` @ \`${{ steps.src.outputs.sha }}\` |"
+            echo "| Ziel | \`${{ steps.plan.outputs.target }}\` |"
+            echo "| Tag | \`${{ steps.plan.outputs.tag }}\` |"
+            echo "| Status | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

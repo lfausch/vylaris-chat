@@ -47,6 +47,8 @@ docs/          Dokumentation
 2. `https://ihre-domain/setup.php` öffnen und dem Assistenten folgen.
 3. Als Administrator anmelden, SMTP prüfen, Personen einladen.
 
+**Releases:** Veröffentlichungen laufen über die Branches `canary`, `beta` und `main` mit manuell gestarteten Workflows. Siehe [docs/RELEASES.md](docs/RELEASES.md).
+
 **Updates:** Der Messenger kann sich aus den GitHub-Releases aktualisieren (Prüfung automatisch, Installation per Klick). Siehe [docs/UPDATE.md](docs/UPDATE.md).
 
 Ausführlich: [docs/INSTALLATION.md](docs/INSTALLATION.md) · [docs/ADMINISTRATION.md](docs/ADMINISTRATION.md) · [docs/SECURITY.md](docs/SECURITY.md)

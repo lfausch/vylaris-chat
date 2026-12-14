@@ -1,0 +1,50 @@
+# BETA-BYPASS: canary -> main ohne Beta-Stufe. Nur für ausdrücklich freigegebene Sonderfälle.
+# Veröffentlicht den aktuellen Stand von canary direkt produktiv. beta wird weder gelesen noch verändert.
+name: Beta-Bypass (direkter Stable-Release aus canary)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Zur Bestätigung exakt BETA-UEBERSPRINGEN eingeben'
+        required: true
+      reason:
+        description: 'Begründung für den Bypass (erscheint in den Release-Notizen)'
+        required: true
+      version:
+        description: 'Version X.Y.Z (leer = aus der Datei VERSION auf canary)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Bestätigung prüfen
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          [ "$CONFIRM" = "BETA-UEBERSPRINGEN" ] || { echo "::error::Bestätigung fehlt. Der Bypass veröffentlicht canary direkt als Stable und überspringt beta."; exit 1; }
+          [ -n "${REASON//[[:space:]]/}" ] || { echo "::error::Eine Begründung ist erforderlich."; exit 1; }
+
+  bypass:
+    needs: guard
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_release.yml
+    with:
+      mode: bypass
+      source_branch: canary
+      target_branch: main
+      version: ${{ inputs.version }}
+      reason: ${{ inputs.reason }}
+    secrets: inherit

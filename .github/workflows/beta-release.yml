@@ -1,0 +1,29 @@
+# Beta-Release: canary -> beta, Tag vX.Y.Z-beta.N, GitHub Pre-Release. Nur manuell.
+name: Beta-Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Basisversion X.Y.Z (leer = aus der Datei VERSION auf canary)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  beta:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_release.yml
+    with:
+      mode: beta
+      source_branch: canary
+      target_branch: beta
+      version: ${{ inputs.version }}
+    secrets: inherit

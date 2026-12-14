@@ -35,3 +35,7 @@ Die Echtheit wird über HTTPS und den Abgleich des Commits geprüft, nicht über
 ## Entwicklung/Tests
 
 Nur für Tests lässt sich die Quelle in `config/config.php` überschreiben: `'update' => ['repo' => 'owner/repo']`. Das ist nicht in der Oberfläche einstellbar.
+
+## Beta-Versionen
+
+Beta-Veröffentlichungen (`vX.Y.Z-beta.N`) sind GitHub Pre-Releases. Die Aktualisierung liest das neueste reguläre Release und sieht Pre-Releases daher nie. Zum Release-Ablauf siehe [RELEASES.md](RELEASES.md).

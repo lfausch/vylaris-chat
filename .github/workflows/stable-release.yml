@@ -1,0 +1,29 @@
+# Stable-Release: beta -> main, Tag vX.Y.Z, reguläres GitHub Release. Nur manuell, nur aus einem veröffentlichten Beta-Stand.
+name: Stable-Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version X.Y.Z (leer = Version des Beta-Stands; sonst muss sie dazu passen)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-pipeline
+  cancel-in-progress: false
+
+jobs:
+  stable:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/_release.yml
+    with:
+      mode: stable
+      source_branch: beta
+      target_branch: main
+      version: ${{ inputs.version }}
+    secrets: inherit
