@@ -51,8 +51,15 @@ $stat = static fn (string $l, string $v, string $cls = '') => '<div class="card 
 
 <section class="card p-5 sm:p-6" aria-labelledby="h-src">
   <h2 id="h-src" class="mb-1 text-base font-semibold">Update-Quelle</h2>
-  <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Updates kommen immer aus den veröffentlichten <strong>GitHub-Releases</strong> von <code><?= e($st['repo']) ?></code>; Entwürfe und Vorabversionen werden ignoriert. Der Messenger prüft alle 6 Stunden und zeigt hier und in der Administration einen Hinweis; installiert wird nur auf Klick. <code>config/config.php</code> und <code>storage/</code> bleiben immer unberührt.</p>
+  <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Updates kommen aus den veröffentlichten <strong>GitHub-Releases</strong> von <code><?= e($st['repo']) ?></code>; Entwürfe werden immer ignoriert. Der Messenger prüft alle 6 Stunden und zeigt hier und in der Administration einen Hinweis; installiert wird nur auf Klick. <code>config/config.php</code> und <code>storage/</code> bleiben immer unberührt.</p>
   <div class="alert alert-info mb-4" role="note"><i class="bx bx-info-circle mt-0.5 text-lg" aria-hidden="true"></i><span><strong>Vertrauensgrenze:</strong> Die Echtheit wird nur über HTTPS und den Abgleich des Commits geprüft, nicht über eine Signatur. Wer Schreibzugriff auf das Repository hat, kann damit Code auf dieser Installation ausführen. Schütze das Repository entsprechend (Zwei-Faktor, Branch-Schutz).</span></div>
+  <form method="post" action="<?= e(url('admin/update/channel')) ?>" class="mb-5 space-y-2">
+    <?= Csrf::field() ?>
+    <p class="label">Update-Kanal</p>
+    <label class="flex items-start gap-3 text-sm"><input type="radio" name="channel" value="stable" <?= $st['update_channel'] === 'stable' ? 'checked' : '' ?> class="<?= $box ?>"><span><span class="font-medium">Stable</span><span class="block text-xs text-slate-500 dark:text-neutral-400">Nur geprüfte, reguläre Releases. Empfohlen für den Betrieb.</span></span></label>
+    <label class="flex items-start gap-3 text-sm"><input type="radio" name="channel" value="beta" <?= $st['update_channel'] === 'beta' ? 'checked' : '' ?> class="<?= $box ?>"><span><span class="font-medium">Beta</span><span class="block text-xs text-slate-500 dark:text-neutral-400">Stable-Releases und Vorabversionen (Beta). Neue Funktionen früher, dafür weniger erprobt. Ein Wechsel zurück auf Stable installiert nichts rückwärts; dafür gibt es die Rücknahme unten.</span></span></label>
+    <button class="btn btn-secondary btn-sm" type="submit">Kanal speichern und prüfen</button>
+  </form>
   <form method="post" action="<?= e(url('admin/update/check')) ?>"><?= Csrf::field() ?><button class="btn btn-secondary" type="submit"><i class="bx bx-refresh text-lg" aria-hidden="true"></i>Jetzt auf Updates prüfen</button></form>
 </section>
 

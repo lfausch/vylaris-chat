@@ -55,7 +55,7 @@ Die Version steht in der Datei `VERSION` (Format `vX.Y.Z`, SemVer) und im neuest
 - Erneutes Starten ist sicher: Liegt der Tag bereits auf dem Quell-Commit, wird nichts neu erzeugt; ein bereits veröffentlichtes Release wird nicht ersetzt. Fehlt nur das Release (z. B. nach einem Abbruch beim Veröffentlichen), wird es nachgeholt.
 - Ein Beta-Lauf ohne neuen Commit auf `canary` liefert denselben Beta-Tag zurück statt `beta.N+1`.
 
-Die In-App-Aktualisierung (`Updater`) liest `releases/latest`. Pre-Releases (Beta) zählt GitHub dort nie mit; nur Stable-Releases sind für Installationen sichtbar.
+Die In-App-Aktualisierung (`Updater`) kennt zwei Kanäle (Administration > Update): **Stable** liest `releases/latest` (Pre-Releases zählt GitHub dort nie mit), **Beta** nimmt die höchste Version aus Stable-Releases und Pre-Releases.
 
 ## Release-Notizen
 

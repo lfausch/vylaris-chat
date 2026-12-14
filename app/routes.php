@@ -230,6 +230,7 @@ $r->add('DELETE', '/api/messages/{id}/reminder', [ComfortController::class, 'unr
     $r->add('POST', '/admin/changelog/seen', [AdminChangelogController::class, 'seen'], $admin);
     $r->add('GET', '/admin/update', [AdminUpdateController::class, 'index'], $admin);
     $r->add('POST', '/admin/update/check', [AdminUpdateController::class, 'check'], $admin);
+    $r->add('POST', '/admin/update/channel', [AdminUpdateController::class, 'channel'], $admin);
     $r->add('POST', '/admin/update/install', [AdminUpdateController::class, 'install'], $admin);
     $r->add('POST', '/admin/update/baseline', [AdminUpdateController::class, 'baseline'], $admin);
     $r->add('POST', '/admin/update/rollback', [AdminUpdateController::class, 'rollback'], $admin);

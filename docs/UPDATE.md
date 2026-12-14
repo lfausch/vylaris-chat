@@ -36,6 +36,11 @@ Die Echtheit wird über HTTPS und den Abgleich des Commits geprüft, nicht über
 
 Nur für Tests lässt sich die Quelle in `config/config.php` überschreiben: `'update' => ['repo' => 'owner/repo']`. Das ist nicht in der Oberfläche einstellbar.
 
-## Beta-Versionen
+## Update-Kanal
 
-Beta-Veröffentlichungen (`vX.Y.Z-beta.N`) sind GitHub Pre-Releases. Die Aktualisierung liest das neueste reguläre Release und sieht Pre-Releases daher nie. Zum Release-Ablauf siehe [RELEASES.md](RELEASES.md).
+Unter Administration > Update wählst du den Kanal:
+
+- **Stable** (Standard): nur reguläre Releases (`releases/latest`).
+- **Beta:** Stable-Releases und Vorabversionen (`vX.Y.Z-beta.N`). Angeboten wird jeweils die höchste Version; eine Beta einer Version gilt als älter als deren Stable. Entwürfe werden nie berücksichtigt.
+
+Der Wechsel installiert nichts und löst nur eine neue Prüfung aus. Ein Wechsel zurück auf Stable bietet keine ältere Version an; dafür dient die Rücknahme des letzten Updates. Zum Release-Ablauf siehe [RELEASES.md](RELEASES.md).

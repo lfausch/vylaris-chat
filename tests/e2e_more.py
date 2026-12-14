@@ -89,5 +89,13 @@ chk('CSV: erneuter Import erzeugt keine Dubletten', sql(f"select count(*) from u
 raw, hd = multipart({'_csrf': 'falsch'}, 'u.csv', csv_data)
 s, h, _ = req(A, 'POST', '/admin/users/import', raw=raw, headers=hd); chk('CSV: ohne gültiges CSRF-Token abgelehnt', s in (403, 419), s)
 sql(f"delete from users where email like 'csv-{RUN}-%'")
+
+# ---- Update-Kanal
+s, h, _ = req(A, 'GET', '/admin/update'); chk('Update-Seite zeigt Kanalwahl', s == 200 and 'name="channel"' in h and 'Update-Kanal' in h, s)
+tk = csrf(h)
+s, h, _ = req(A, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'beta'}); chk('Kanal Beta speichern', s in (302, 303) and sql("select v from system_settings where k='update_channel'") == 'beta', (s, sql("select v from system_settings where k='update_channel'")))
+s, h, _ = req(A, 'GET', '/admin/update'); chk('Beta ist vorgewählt', 's="beta" checked' in h.replace('value="beta" checked', 's="beta" checked'))
+req(A, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'unsinn'}); chk('Ungültiger Kanal fällt auf Stable zurück', sql("select v from system_settings where k='update_channel'") == 'stable')
+s, h, _ = req(B, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'beta'}); chk('Mitglied darf Kanal nicht ändern', s in (403, 404) and sql("select v from system_settings where k='update_channel'") == 'stable', s)
 print('ALLES OK' if ok else 'FEHLER')
 sys.exit(0 if ok else 1)

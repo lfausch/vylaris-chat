@@ -59,6 +59,7 @@ final class Settings
         'monitor_threshold' => '10',
         'monitor_window_min' => '10',
         'monitor_last_alert' => '0',
+        'update_channel' => 'stable',
         'update_installed_sha' => '',
         'update_installed_tag' => '',
         'update_installed_at' => '',

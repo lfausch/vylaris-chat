@@ -58,6 +58,14 @@ final class AdminUpdateController extends Controller
         return $this->back($prefix . ($st['available'] ? 'Ein Update ist verfügbar.' : 'Die Installation ist auf dem neuesten Stand.'));
     }
 
+    public function channel(Request $r): Response
+    {
+        $c = $r->str('channel') === 'beta' ? 'beta' : 'stable';
+        Updater::setUpdateChannel($c);
+        Audit::log('admin.update_channel', (int) $this->user()['id'], null, null, $c);
+        return $this->check($r, 'Kanal «' . ($c === 'beta' ? 'Beta' : 'Stable') . '» gewählt. ');
+    }
+
     public function install(Request $r): Response
     {
         $admin = $this->user();

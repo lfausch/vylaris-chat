@@ -53,6 +53,43 @@ final class Updater
         return 'release';
     }
 
+    /** Gewählter Update-Kanal: «stable» (nur reguläre Releases) oder «beta» (Stable und Vorabversionen). */
+    public static function updateChannel(): string
+    {
+        return Settings::get('update_channel') === 'beta' ? 'beta' : 'stable';
+    }
+
+    /** Neuestes Release des gewählten Kanals (Entwürfe zählen nie). @return array<string,mixed> API-Antwort wie bei releases/latest */
+    private static function latestRelease(string $repo): array
+    {
+        if (self::updateChannel() !== 'beta') {
+            return self::api('/repos/' . $repo . '/releases/latest');
+        }
+        $res = self::api('/repos/' . $repo . '/releases?per_page=30');
+        if ($res['code'] !== 200 || !is_array($res['json'])) {
+            return $res;
+        }
+        $best = null;
+        foreach ($res['json'] as $rel) {
+            $tag = (string) ($rel['tag_name'] ?? '');
+            if (!is_array($rel) || !empty($rel['draft']) || preg_match('/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $tag) !== 1) {
+                continue;
+            }
+            if ($best === null || self::newer($tag, (string) $best['tag_name'])) {
+                $best = $rel;
+            }
+        }
+        if ($best === null) {
+            return ['code' => 404, 'json' => [], 'error' => ''] + $res;
+        }
+        return ['code' => 200, 'json' => $best] + $res;
+    }
+
+    public static function setUpdateChannel(string $c): void
+    {
+        Settings::set('update_channel', $c === 'beta' ? 'beta' : 'stable');
+    }
+
     /** Ist $latest (Release-Tag) neuer als $installed? Bei nicht vergleichbaren Namen gilt jeder andere Commit als neu. */
     public static function newer(string $latest, string $installed): bool
     {
@@ -184,6 +221,7 @@ final class Updater
             'installed_at' => Settings::get('update_installed_at'),
             'installed_msg' => Settings::get('update_installed_msg'),
             'channel' => self::channel(),
+            'update_channel' => self::updateChannel(),
             'tag' => (string) ($c['tag'] ?? ''),
             'installed_tag' => Settings::get('update_installed_tag'),
             'latest' => $latest,
@@ -216,10 +254,10 @@ final class Updater
             $out['tag'] = '';
             $relBody = '';
             if (self::channel() === 'release') {
-                $rel = self::api('/repos/' . $repo . '/releases/latest');
+                $rel = self::latestRelease($repo);
                 $tag = (string) ($rel['json']['tag_name'] ?? '');
                 if ($rel['code'] === 404 && $rel['error'] === '') {
-                    throw new \RuntimeException('Es wurde noch kein Release veröffentlicht (Entwürfe und Vorabversionen zählen nicht) im Repository.');
+                    throw new \RuntimeException('Es wurde noch kein passendes Release veröffentlicht' . (self::updateChannel() === 'beta' ? '' : ' (Entwürfe und Vorabversionen zählen im Kanal «Stable» nicht)') . '.');
                 }
                 if ($rel['code'] !== 200 || preg_match('#^[A-Za-z0-9._+/-]{1,100}$#', $tag) !== 1 || str_contains($tag, '..')) {
                     throw new \RuntimeException(self::apiError($rel));
