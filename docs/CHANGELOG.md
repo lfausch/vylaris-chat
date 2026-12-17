@@ -1,5 +1,11 @@
 # Änderungen
 
+## 2.4.0 – Update-Kanäle und neue Update-Seite
+
+* **Update-Kanal:** Unter Administration > Update lässt sich zwischen «Stable» (nur reguläre Releases) und «Beta» (Stable und Vorabversionen) wählen. Der Wechsel installiert nichts und löst nur eine neue Prüfung aus.
+* **Update-Seite:** Neuer Statuskopf mit installierter Version, Stable-/Beta-Kennzeichnung und Status, Release-Notizen zum verfügbaren Update, aufklappbarer Versionsverlauf mit Notizen und Kanalauswahl als Karten. Bei Vorabversionen erscheint ein Hinweis, vorher ein Backup zu erstellen.
+* **Release-System:** Veröffentlichungen laufen über die Branches `canary`, `beta` und `main` mit manuell gestarteten Workflows (Beta-Release, Stable-Release und Beta-Bypass). Siehe `docs/RELEASES.md`.
+
 ## 2.3.0 – Mehr Komfort
 
 * **Lesen:** Beim Öffnen springt die Ansicht zur ersten ungelesenen Nachricht. Wichtige Nachrichten lassen sich pro Unterhaltung anheften (bis 10, mit Leiste oberhalb des Verlaufs). Einfügen von Bildern und Dateien aus der Zwischenablage mit Vorschau.
