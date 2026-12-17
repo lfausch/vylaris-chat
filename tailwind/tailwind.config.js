@@ -6,6 +6,7 @@ module.exports = {
   darkMode: 'class',
   content: [
     '../app/Views/**/*.php',
+    '../app/Services/ReleaseNotes.php',
     '../public/assets/js/**/*.js',
     '../public/setup.php',
   ],

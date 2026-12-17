@@ -97,5 +97,10 @@ s, h, _ = req(A, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'beta
 s, h, _ = req(A, 'GET', '/admin/update'); chk('Beta ist vorgewählt', 's="beta" checked' in h.replace('value="beta" checked', 's="beta" checked'))
 req(A, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'unsinn'}); chk('Ungültiger Kanal fällt auf Stable zurück', sql("select v from system_settings where k='update_channel'") == 'stable')
 s, h, _ = req(B, 'POST', '/admin/update/channel', {'_csrf': tk, 'channel': 'beta'}); chk('Mitglied darf Kanal nicht ändern', s in (403, 404) and sql("select v from system_settings where k='update_channel'") == 'stable', s)
+
+# ---- Release-Notizen: sichere Darstellung
+out = subprocess.run(['php', '-r', 'require "/home/claude/vylaris-chat/app/bootstrap.php"; echo App\\Services\\ReleaseNotes::render("## v1.0.0\n\n| | |\n|---|---|\n| Version | 1.0.0 |\n\n### Neu\n\n- **fett** <script>x</script> `code`\n\n> Hinweis", "v1.0.0");'], capture_output=True, text=True).stdout
+chk('Notizen: Titel entfernt, Tabelle und Liste gerendert', 'v1.0.0' not in out.replace('1.0.0</td>', '') and '<table' in out and '<li>' in out and '<strong>fett</strong>' in out, out)
+chk('Notizen: HTML wird maskiert', '<script>' not in out and '&lt;script&gt;' in out, out)
 print('ALLES OK' if ok else 'FEHLER')
 sys.exit(0 if ok else 1)

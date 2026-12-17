@@ -59,30 +59,37 @@ final class Updater
         return Settings::get('update_channel') === 'beta' ? 'beta' : 'stable';
     }
 
-    /** Neuestes Release des gewählten Kanals (Entwürfe zählen nie). @return array<string,mixed> API-Antwort wie bei releases/latest */
-    private static function latestRelease(string $repo): array
+    /**
+     * Neuestes Release des gewählten Kanals (Entwürfe zählen nie). Füllt $all mit den passenden Releases, neueste zuerst.
+     * @param list<array<string,mixed>> $all
+     * @return array<string,mixed> API-Antwort wie bei releases/latest
+     */
+    private static function latestRelease(string $repo, array &$all = []): array
     {
-        if (self::updateChannel() !== 'beta') {
-            return self::api('/repos/' . $repo . '/releases/latest');
-        }
-        $res = self::api('/repos/' . $repo . '/releases?per_page=30');
-        if ($res['code'] !== 200 || !is_array($res['json'])) {
-            return $res;
-        }
-        $best = null;
-        foreach ($res['json'] as $rel) {
-            $tag = (string) ($rel['tag_name'] ?? '');
-            if (!is_array($rel) || !empty($rel['draft']) || preg_match('/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $tag) !== 1) {
-                continue;
+        $beta = self::updateChannel() === 'beta';
+        $res = self::api('/repos/' . $repo . '/releases?per_page=20');
+        if ($res['code'] === 200) {
+            foreach ($res['json'] as $rel) {
+                $tag = is_array($rel) ? (string) ($rel['tag_name'] ?? '') : '';
+                if ($tag === '' || !empty($rel['draft']) || preg_match('/^v?\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/', $tag) !== 1 || (!$beta && !empty($rel['prerelease']))) {
+                    continue;
+                }
+                $all[] = $rel;
             }
-            if ($best === null || self::newer($tag, (string) $best['tag_name'])) {
-                $best = $rel;
+            usort($all, static fn (array $x, array $y): int => version_compare(ltrim((string) $y['tag_name'], 'vV'), ltrim((string) $x['tag_name'], 'vV')));
+            if ($all !== []) {
+                return ['code' => 200, 'json' => $all[0]] + $res;
             }
-        }
-        if ($best === null) {
             return ['code' => 404, 'json' => [], 'error' => ''] + $res;
         }
-        return ['code' => 200, 'json' => $best] + $res;
+        return $beta ? $res : self::api('/repos/' . $repo . '/releases/latest');
+    }
+
+    /** Link zur Release-Seite, nur wenn er auf das Repository zeigt. */
+    private static function releaseUrl(array $rel, string $repo): string
+    {
+        $u = (string) ($rel['html_url'] ?? '');
+        return str_starts_with($u, 'https://github.com/' . $repo . '/') ? $u : '';
     }
 
     public static function setUpdateChannel(string $c): void
@@ -228,6 +235,10 @@ final class Updater
             'latest_msg' => (string) ($c['message'] ?? ''),
             'latest_date' => (string) ($c['date'] ?? ''),
             'changes' => is_array($c['changes'] ?? null) ? $c['changes'] : [],
+            'latest_body' => (string) ($c['body'] ?? ''),
+            'latest_pre' => !empty($c['pre']),
+            'latest_url' => (string) ($c['url'] ?? ''),
+            'releases' => is_array($c['releases'] ?? null) ? $c['releases'] : [],
             'checked_at' => (int) ($c['checked_at'] ?? 0),
             'error' => (string) ($c['error'] ?? ''),
             'available' => $latest !== '' && $latest !== $installed && (self::channel() !== 'release' || self::newer((string) ($c['tag'] ?? ''), Settings::get('update_installed_tag'))),
@@ -254,7 +265,8 @@ final class Updater
             $out['tag'] = '';
             $relBody = '';
             if (self::channel() === 'release') {
-                $rel = self::latestRelease($repo);
+                $all = [];
+                $rel = self::latestRelease($repo, $all);
                 $tag = (string) ($rel['json']['tag_name'] ?? '');
                 if ($rel['code'] === 404 && $rel['error'] === '') {
                     throw new \RuntimeException('Es wurde noch kein passendes Release veröffentlicht' . (self::updateChannel() === 'beta' ? '' : ' (Entwürfe und Vorabversionen zählen im Kanal «Stable» nicht)') . '.');
@@ -265,6 +277,20 @@ final class Updater
                 $ref = $tag;
                 $out['tag'] = $tag;
                 $relBody = (string) ($rel['json']['body'] ?? '');
+                $out['body'] = mb_substr($relBody, 0, 8000);
+                $out['pre'] = !empty($rel['json']['prerelease']);
+                $out['url'] = self::releaseUrl($rel['json'], $repo);
+                $out['releases'] = [];
+                foreach (array_slice($all, 0, 10) as $x) {
+                    $out['releases'][] = [
+                        'tag' => (string) $x['tag_name'],
+                        'name' => mb_substr(trim((string) ($x['name'] ?? '')) ?: (string) $x['tag_name'], 0, 120),
+                        'pre' => !empty($x['prerelease']),
+                        'date' => (string) ($x['published_at'] ?? ''),
+                        'url' => self::releaseUrl($x, $repo),
+                        'body' => mb_substr((string) ($x['body'] ?? ''), 0, 6000),
+                    ];
+                }
                 $relName = trim((string) ($rel['json']['name'] ?? '')) ?: $tag;
             }
             $res = self::api('/repos/' . $repo . '/commits/' . str_replace('%2F', '/', rawurlencode($ref)));

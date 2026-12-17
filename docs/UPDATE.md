@@ -36,6 +36,10 @@ Die Echtheit wird über HTTPS und den Abgleich des Commits geprüft, nicht über
 
 Nur für Tests lässt sich die Quelle in `config/config.php` überschreiben: `'update' => ['repo' => 'owner/repo']`. Das ist nicht in der Oberfläche einstellbar.
 
+## Die Update-Seite
+
+Oben stehen installierte Version (mit Stable/Beta-Kennzeichnung), Status und Kanal. Ist ein Update verfügbar, zeigt die Seite die Release-Notizen (Version, Typ, Quelle, Änderungen) und bei Vorabversionen einen Hinweis. Der **Versionsverlauf** listet die letzten veröffentlichten Versionen des Kanals mit ihren Notizen und markiert die installierte. Die Notizen werden als eingeschränktes Markdown dargestellt (Überschriften, Listen, Tabellen, Zitate, `code`, **fett**; kein HTML, keine Links).
+
 ## Update-Kanal
 
 Unter Administration > Update wählst du den Kanal:
