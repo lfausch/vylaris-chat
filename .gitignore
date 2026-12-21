@@ -4,3 +4,5 @@
 !/storage/.htaccess
 node_modules/
 tailwind/node_modules/
+desktop/target/
+desktop/dist/

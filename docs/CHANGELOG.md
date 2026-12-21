@@ -2,6 +2,8 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Neu: Windows-Desktop-App mit eigenem Installer (Quellcode und Bauanleitung in `desktop/`).
+
 * **Ende-zu-Ende-Verschlüsselung:** Nachrichten, Dateien, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen werden im Browser verschlüsselt. Server, Administration und Datenbankzugriff sehen nur Chiffretext. Eigene Passphrase, Sicherheitsnummern zum Vergleichen, automatische Schlüsselfreigabe für später einrichtende Mitglieder und Schlüsselerneuerung beim Austritt von Mitgliedern. Aufbau siehe `docs/ENCRYPTION.md`.
 * **Ausnahmen mit Hinweis:** Link-Vorschauen, Unterhaltungen mit dem KI-Assistenten und der Chat in Videokonferenzen sind nicht Ende-zu-Ende-verschlüsselt und im Chat entsprechend gekennzeichnet. Umfragen, Termine und Systemmeldungen bleiben lesbar.
 * **Administration:** Neue Einstellung «Ende-zu-Ende-Verschlüsselung» (verfügbar, erzwungen oder aus). Gemeldete verschlüsselte Nachrichten sind für die Administration nicht einsehbar.
