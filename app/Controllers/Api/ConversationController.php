@@ -174,11 +174,13 @@ final class ConversationController extends Controller
         $res = Messages::send(
             $user,
             $this->id($r),
-            $r->str('body', '', Messages::MAX_BODY + 100),
+            $r->str('body', '', Messages::MAX_CIPHER + 100),
             $r->input('client_uid') !== null ? $r->str('client_uid', '', 36) : null,
             $r->input('reply_to_id') ? $r->int('reply_to_id') : null,
             $r->intList('attachment_ids'),
-            $r->input('thread_root_id') ? $r->int('thread_root_id') : null
+            $r->input('thread_root_id') ? $r->int('thread_root_id') : null,
+            $r->int('e2ee_epoch') > 0 ? ['epoch' => $r->int('e2ee_epoch'), 'mention_ids' => $r->intList('mention_ids')] : null,
+            (bool) $r->input('forwarded', false)
         );
         return $this->json($res, $res['duplicate'] ? 200 : 201);
     }
@@ -200,6 +202,9 @@ final class ConversationController extends Controller
         $file = $r->file('file');
         if (!$file) {
             throw new HttpException(422, 'Es wurde keine Datei übertragen (möglicherweise ist sie grösser als ' . human_size(Files::maxBytes()) . ').');
+        }
+        if ($r->bool('e2ee')) {
+            return $this->json(['attachment' => Files::uploadEncrypted((int) $this->user()['id'], $this->id($r), $file)], 201);
         }
         $voice = $r->bool('voice') ? ['duration_ms' => $r->int('duration_ms')] : null;
         return $this->json(['attachment' => Files::upload((int) $this->user()['id'], $this->id($r), $file, $voice)], 201);

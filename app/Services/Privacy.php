@@ -182,7 +182,7 @@ final class Privacy
         }
         unset($m);
 
-        $msgCols = $full ? 'id, conversation_id, kind, body, reply_to_id, forwarded, edited_at, deleted_at, created_at'
+        $msgCols = $full ? 'id, conversation_id, kind, IF(e2ee_epoch > 0, CONCAT(\'[Ende-zu-Ende-verschlüsselt, Chiffretext] \', body), body) AS body, reply_to_id, forwarded, edited_at, deleted_at, created_at'
                          : 'id, conversation_id, kind, CHAR_LENGTH(body) AS zeichen, forwarded, edited_at, deleted_at, created_at';
         $messages = Database::all("SELECT $msgCols FROM messages WHERE sender_id = ? AND kind IN ('text','poll','event','meeting') ORDER BY id ASC LIMIT 200000", [$userId]);
 

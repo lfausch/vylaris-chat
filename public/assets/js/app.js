@@ -17,6 +17,8 @@ import { registerServiceWorker, syncPush, clearBadge } from './push.js';
 import { newChatDialog, shortcutsDialog, settingsDialog, applyDensity, loadDensity, applyAccent } from './dialogs.js';
 import { savedDialog } from './comfort.js';
 import { markRead } from './chat.js';
+import { e2ee } from './e2ee.js';
+import { startE2ee } from './e2ee-ui.js';
 
 state.base = document.querySelector('meta[name="app-base"]')?.content || '';
 const app = document.getElementById('app');
@@ -118,7 +120,9 @@ async function main() {
 
   let boot;
   try {
-    boot = await api.get('/api/bootstrap');
+    let e2eeStatus = null;
+    [boot, e2eeStatus] = await Promise.all([api.get('/api/bootstrap'), api.get('/api/e2ee/status').catch(() => null)]);
+    boot._e2eeStatus = e2eeStatus;
   } catch (e) {
     fatal(e.message);
     return;
@@ -126,6 +130,9 @@ async function main() {
   api.csrf = boot.csrf || api.csrf;
   api.onAuthLost = () => { location.href = `${state.base}/login`; };
   state.me = boot.me;
+  e2ee.install();
+  await e2ee.init(boot.me, boot.e2ee?.mode, boot._e2eeStatus);
+  await e2ee.decryptTree(boot);
   Object.assign(store, {
     me: boot.me, branding: boot.branding, limits: boot.limits, reactions: boot.reactions,
     cursor: boot.cursor, realtime: boot.realtime || 'poll', push: boot.push || null, notificationsUnread: boot.notifications_unread,
@@ -177,6 +184,7 @@ async function main() {
 
   initViewport();
   startPolling();
+  startE2ee();
   registerServiceWorker().then(() => syncPush());
   clearBadge();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) clearBadge(); });

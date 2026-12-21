@@ -18,8 +18,15 @@ final class Drafts
     {
         $member = Chat::requireMember($conversationId, $userId);
         $body = str_replace(["\r\n", "\r"], "\n", $body);
-        if (mb_strlen($body) > Messages::MAX_BODY) {
+        if (mb_strlen($body) > Messages::MAX_CIPHER) {
             throw new HttpException(422, 'Der Entwurf ist zu lang.');
+        }
+        $encrypted = (bool) preg_match('/^e2ee1:\d{1,9}:[A-Za-z0-9+\/=_-]+$/', $body);
+        if (!$encrypted && mb_strlen($body) > Messages::MAX_BODY) {
+            throw new HttpException(422, 'Der Entwurf ist zu lang.');
+        }
+        if (!$encrypted && trim($body) !== '' && (int) (Chat::conversation($conversationId)['e2ee_epoch'] ?? 0) > 0 && E2ee::eligible($conversationId)) {
+            throw new HttpException(422, 'Entwürfe in verschlüsselten Unterhaltungen müssen verschlüsselt gespeichert werden.');
         }
         $device = preg_match('/^[A-Za-z0-9]{6,12}$/', $device) ? $device : '';
         if (trim($body) === '') {

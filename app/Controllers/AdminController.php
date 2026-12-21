@@ -682,7 +682,7 @@ final class AdminController extends Controller
         $admin = $this->user();
         $status = $r->str('status', 'open', 10) === 'all' ? 'all' : 'open';
         $rows = Database::all(
-            "SELECT rp.id, rp.reason, rp.status, rp.created_at, rp.handled_at, m.id AS message_id, m.body, m.deleted_at, m.created_at AS message_at,
+            "SELECT rp.id, rp.reason, rp.status, rp.created_at, rp.handled_at, m.id AS message_id, IF(m.e2ee_epoch > 0, '', m.body) AS body, m.e2ee_epoch AS encrypted, m.deleted_at, m.created_at AS message_at,
                     c.type AS conv_type, c.name AS conv_name, s.display_name AS sender, rep.display_name AS reporter, hb.display_name AS handler
              FROM message_reports rp
              JOIN messages m ON m.id = rp.message_id

@@ -1,6 +1,8 @@
 // Rechter Bereich: Unterhaltungsinfo, Mitglieder und Rollen, Dateien, Links.
 
 import { api } from './api.js';
+import { e2ee } from './e2ee.js';
+import { verifyDialog } from './e2ee-ui.js';
 import { store } from './store.js';
 import { h, icon, clear, userAvatar, convAvatar, humanSize, url, relativeSeen, presenceLabel, fullDate, isMuted } from './util.js';
 import { muteMenu, mutedSuffix } from './comfort.js';
@@ -55,6 +57,7 @@ function render() {
     h('div', { class: 'mt-4 flex flex-wrap justify-center gap-2' },
       h('button', { class: 'btn btn-secondary btn-sm', onclick: () => store.emit('search-in', c.id) }, icon('search', 'text-base'), 'Suchen'),
       c.type === 'notes' ? null : h('button', { class: 'btn btn-secondary btn-sm', 'aria-pressed': String(isMuted(c)), title: isMuted(c) ? `Stumm ${mutedSuffix(c)}`.trim() : 'Stummschalten', onclick: (e) => (isMuted(c) ? setPref(c, { muted: false }) : muteMenu(c, e.currentTarget, setPref)) }, icon(isMuted(c) ? 'bell' : 'bell-off', 'text-base'), isMuted(c) ? (c.muted_until ? `Stumm ${mutedSuffix(c)}` : 'Ton an') : 'Stumm'),
+      !e2ee.ready || c.has_ai ? null : h('button', { class: 'btn btn-secondary btn-sm', onclick: () => verifyDialog(c.id) }, icon('shield-quarter', 'text-base'), 'Sicherheitsnummern'),
       c.type === 'notes' ? null : h('button', { class: 'btn btn-secondary btn-sm', 'aria-pressed': String(c.pinned), onclick: () => setPref(c, { pinned: !c.pinned }) }, icon('pin', 'text-base'), c.pinned ? 'Losgelöst' : 'Anpinnen'),
       c.type === 'notes' ? null : h('button', { class: 'btn btn-secondary btn-sm', onclick: () => setPref(c, { archived: !c.archived }) }, icon('archive', 'text-base'), c.archived ? 'Wiederherstellen' : 'Archivieren'),
       canMod ? h('button', { class: 'btn btn-secondary btn-sm', onclick: () => editGroupDialog(c, d) }, icon('edit', 'text-base'), 'Bearbeiten') : null),
@@ -76,6 +79,7 @@ function render() {
     body.append(h('div', { class: 'mx-4 mb-3 rounded-xl border border-violet-200 bg-violet-50 p-3 text-sm dark:border-violet-900/50 dark:bg-violet-950/30' },
       h('label', { class: 'flex items-center gap-1.5 font-semibold text-violet-800 dark:text-violet-300', for: 'ai-ctx' }, icon('bot', 'text-lg'), 'Was die KI mitliest'),
       sel,
+      h('p', { class: 'mt-1.5 flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-300' }, icon('lock-open-alt', 'mt-px shrink-0 text-sm'), 'Diese Unterhaltung ist nicht Ende-zu-Ende-verschlüsselt: Der KI-Assistent liest mit.'),
       h('p', { class: 'mt-1.5 text-xs text-slate-600 dark:text-neutral-400' }, isGroup
         ? 'Die KI antwortet nur auf @Erwähnung oder wenn du auf ihre Nachricht antwortest. Das hier Gewählte wird dann an den KI-Anbieter übermittelt. Ändern darf die Moderation.'
         : 'Das hier Gewählte wird bei jeder Frage an den KI-Anbieter übermittelt. Je weniger, desto weniger Daten verlassen den Messenger.')));
@@ -232,6 +236,9 @@ function editGroupDialog(c, d) {
 }
 
 function renderFiles(pane, d) {
+  const encrypted = d.files.filter((f) => f.e2ee).length;
+  d = { ...d, files: d.files.filter((f) => !f.e2ee) };
+  if (encrypted) pane.append(h('p', { class: 'mb-2 flex items-center gap-1.5 rounded-xl bg-slate-100 px-3 py-2 text-xs text-slate-600 dark:bg-neutral-800 dark:text-neutral-300' }, icon('lock-alt', 'text-base'), `${encrypted} verschlüsselte ${encrypted === 1 ? 'Datei' : 'Dateien'}: Name und Inhalt sind nur im Verlauf sichtbar.`));
   if (!d.files.length) { pane.append(h('p', { class: 'p-6 text-center text-sm text-slate-500 dark:text-neutral-400' }, 'Noch keine Dateien geteilt.')); return; }
   const images = d.files.filter((f) => f.is_image);
   const others = d.files.filter((f) => !f.is_image);

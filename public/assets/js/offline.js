@@ -21,7 +21,8 @@ const key = (uid, cid) => `${uid}:${cid}`;
 
 export async function saveConversation(uid, cid, messages) {
   try {
-    const clean = messages.filter((m) => !m._pending && !m._failed && m.id).slice(-MAX_MSGS);
+    // Ende-zu-Ende-verschlüsselte Nachrichten werden nur als Chiffretext abgelegt, nie im Klartext
+    const clean = messages.filter((m) => !m._pending && !m._failed && m.id).slice(-MAX_MSGS).map(sealForDisk);
     if (!clean.length) return;
     const db = await open();
     const tx = db.transaction(STORE, 'readwrite');
@@ -32,6 +33,16 @@ export async function saveConversation(uid, cid, messages) {
     await done(tx);
     db.close();
   } catch { /* Offline-Kopie ist optional */ }
+}
+
+function sealForDisk(m) {
+  if (!m.e2ee) return m;
+  if (!m._enc) return { ...m, body: '', reply_to: null, attachments: [], undecryptable: true, _pa: undefined };
+  return {
+    ...m, body: '', enc: m._enc, _pa: undefined, _enc: undefined, e2ee: undefined, undecryptable: undefined,
+    reply_to: m.reply_to ? { ...m.reply_to, text: '' } : null,
+    attachments: (m.attachments || []).map((a) => ({ ...a, name: 'verschluesselt.bin', mime: 'application/octet-stream', is_image: false, voice: false, _k: undefined })),
+  };
 }
 
 export async function loadConversation(uid, cid) {

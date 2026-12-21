@@ -13,6 +13,8 @@ export class ApiError extends Error {
 export const api = {
   csrf: document.querySelector('meta[name="csrf-token"]')?.content || '',
   onAuthLost: null,
+  /** Haken für die Entschlüsselung (Ende-zu-Ende): bekommt die JSON-Antwort und liefert sie entschlüsselt zurück. */
+  afterResponse: null,
 
   url(path) {
     return `${state.base}${path}`;
@@ -43,6 +45,9 @@ export const api = {
     if (!res.ok) {
       if (res.status === 401 && this.onAuthLost) this.onAuthLost();
       throw new ApiError(res.status, data.error || `Fehler ${res.status}`, data);
+    }
+    if (this.afterResponse) {
+      try { data = await this.afterResponse(data); } catch (e) { console.error('Entschlüsselung fehlgeschlagen', e); }
     }
     return data;
   },

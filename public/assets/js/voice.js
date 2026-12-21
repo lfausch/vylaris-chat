@@ -1,6 +1,7 @@
 // Sprachnachrichten: Aufnahme (MediaRecorder) und Player in der Nachricht.
 import { h, icon, url, uuid } from './util.js';
 import { toast } from './ui.js';
+import { e2ee } from './e2ee.js';
 
 const MIME_CANDIDATES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4;codecs=mp4a.40.2', 'audio/mp4'];
 
@@ -129,9 +130,14 @@ function waveHeights(seed, n = 36) {
 
 async function loadBlob(a) {
   if (blobUrls.has(a.id)) return blobUrls.get(a.id);
-  const res = await fetch(url(`files/${a.id}?download=1`), { credentials: 'same-origin' });
-  if (!res.ok) throw new Error('Die Sprachnachricht konnte nicht geladen werden.');
-  const blob = new Blob([await res.arrayBuffer()], { type: (a.mime || 'audio/webm').split(';')[0] });
+  let blob;
+  if (a.e2ee) {
+    blob = await e2ee.fetchAttachment(a, url(`files/${a.id}?download=1`));
+  } else {
+    const res = await fetch(url(`files/${a.id}?download=1`), { credentials: 'same-origin' });
+    if (!res.ok) throw new Error('Die Sprachnachricht konnte nicht geladen werden.');
+    blob = new Blob([await res.arrayBuffer()], { type: (a.mime || 'audio/webm').split(';')[0] });
+  }
   const u = URL.createObjectURL(blob);
   blobUrls.set(a.id, u);
   return u;

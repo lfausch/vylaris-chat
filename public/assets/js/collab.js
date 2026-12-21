@@ -1,6 +1,7 @@
 // Zusammenarbeit: Umfragen, Termine, Threads, synchrone Entwürfe, Kalender-Abo.
 
 import { api } from './api.js';
+import { e2ee, sendFields } from './e2ee.js';
 import { store } from './store.js';
 import { renderRich } from './richtext.js';
 import { h, icon, clear, userAvatar, timeOf, fullDate, dayLabel, relativeSeen, url, debounce, copyText } from './util.js';
@@ -307,7 +308,13 @@ function threadBubble(m, { root = false } = {}) {
     : h('div', {},
       m.kind === 'poll' ? pollNode(m) : m.kind === 'event' ? eventNode(m) : m.kind === 'meeting' ? meetingNode(m) : null,
       m.body && m.kind === 'text' ? h('div', { class: 'msg-text text-sm' }, renderRich(m.body, { mentions: m.mentions, selfUsername: store.me.username, own: false })) : null,
-      (m.attachments || []).map((a) => h('a', { class: 'mt-1 flex items-center gap-1 text-xs text-accent underline', href: url(`files/${a.id}?download=1`) }, icon('paperclip', 'text-sm'), a.name)));
+      (m.attachments || []).map((a) => h('a', {
+        class: 'mt-1 flex items-center gap-1 text-xs text-accent underline', href: a.e2ee ? '#' : url(`files/${a.id}?download=1`),
+        onclick: a.e2ee ? async (e) => {
+          e.preventDefault();
+          try { const u = URL.createObjectURL(await e2ee.fetchAttachment(a, url(`files/${a.id}?download=1`))); const l = h('a', { href: u, download: a.name }); document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 15000); } catch (err) { toast(err.message || 'Die Datei konnte nicht entschlüsselt werden.', 'error'); }
+        } : null,
+      }, icon(a.e2ee ? 'lock-alt' : 'paperclip', 'text-sm'), a.name)));
   const reacts = !m.deleted && m.reactions?.length
     ? h('div', { class: 'mt-1 flex flex-wrap gap-1' }, m.reactions.map((r) => h('span', { class: `rounded-full border px-1.5 py-0.5 text-xs ${r.mine ? 'border-accent bg-accent/10' : 'border-slate-200 dark:border-neutral-700'}`, title: r.names.join(', ') }, `${r.emoji} ${r.count}`)))
     : null;
@@ -356,12 +363,13 @@ async function sendThread() {
   if (!text || threadSending || !thread.rootId) return;
   threadSending = true;
   try {
-    const res = await api.post(`/api/conversations/${thread.convId}/messages`, { body: text, client_uid: crypto.randomUUID?.() || String(Date.now()), thread_root_id: thread.rootId });
+    const { fields } = await sendFields(thread.convId, text, []);
+    const res = await api.post(`/api/conversations/${thread.convId}/messages`, { ...fields, client_uid: crypto.randomUUID?.() || String(Date.now()), thread_root_id: thread.rootId });
     thread.input.value = '';
     thread.input.style.height = 'auto';
     queueDraft(thread.convId, thread.rootId, '', null, true);
     addThreadReply(res.message);
-  } catch (e) { toast(e.message, 'error'); }
+  } catch (e) { if (e.code === 'keychange') e2ee.onKeyChange?.(e.data.changes); toast(e.message, 'error'); }
   threadSending = false;
   thread.input?.focus();
 }
@@ -419,7 +427,9 @@ async function doFlush() {
   pendingDrafts.clear();
   for (const d of items) {
     try {
-      await api.request('PUT', `/api/conversations/${d.convId}/draft`, { body: d.body, thread_root_id: d.rootId || 0, reply_to_id: d.replyTo || null, device: draftDevice });
+      const sealed = await e2ee.draftBody(d.convId, d.body);
+      if (sealed === null) continue; // gesperrt: Entwurf bleibt nur auf diesem Gerät
+      await api.request('PUT', `/api/conversations/${d.convId}/draft`, { body: sealed, thread_root_id: d.rootId || 0, reply_to_id: d.replyTo || null, device: draftDevice });
       if (!d.rootId) { const cur = store.drafts.get(d.convId); if (cur) cur.synced = d.body; }
     } catch { /* beim nächsten Tastendruck erneut */ }
   }

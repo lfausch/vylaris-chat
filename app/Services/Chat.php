@@ -452,7 +452,7 @@ final class Chat
         $last = [];
         if ($lastIds) {
             foreach (Database::all(
-                'SELECT m.id, m.sender_id, m.kind, m.body, m.deleted_at, m.created_at, u.display_name,
+                'SELECT m.id, m.conversation_id, m.sender_id, m.kind, m.body, m.e2ee_epoch, m.deleted_at, m.created_at, u.display_name,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice
                  FROM messages m LEFT JOIN users u ON u.id = m.sender_id WHERE m.id IN (' . Database::in($lastIds) . ')',
@@ -486,7 +486,8 @@ final class Chat
             $lm = $r['last_message_id'] ? ($last[(int) $r['last_message_id']] ?? null) : null;
             $preview = null;
             if ($lm) {
-                $text = $lm['deleted_at'] !== null ? 'Nachricht gelöscht' : (trim((string) $lm['body']) !== '' ? mb_substr(preg_replace('/\s+/u', ' ', (string) $lm['body']) ?? '', 0, 120) : ((int) $lm['att'] > 0 ? ((int) $lm['voice'] > 0 ? 'Sprachnachricht' : 'Anhang') : ''));
+                $lmEnc = E2ee::enc($lm, 'text');
+                $text = $lm['deleted_at'] !== null ? 'Nachricht gelöscht' : ($lmEnc !== null ? 'Verschlüsselte Nachricht' : (trim((string) $lm['body']) !== '' ? mb_substr(preg_replace('/\s+/u', ' ', (string) $lm['body']) ?? '', 0, 120) : ((int) $lm['att'] > 0 ? ((int) $lm['voice'] > 0 ? 'Sprachnachricht' : 'Anhang') : '')));
                 if ($lm['deleted_at'] === null && $lm['kind'] === 'poll') {
                     $text = 'Umfrage: ' . $text;
                 } elseif ($lm['deleted_at'] === null && $lm['kind'] === 'event') {
@@ -501,7 +502,7 @@ final class Chat
                     'kind' => $lm['kind'],
                     'deleted' => $lm['deleted_at'] !== null,
                     'at' => iso($lm['created_at']),
-                ];
+                ] + ($lmEnc !== null && $lm['kind'] === 'text' ? ['enc' => $lmEnc] : []);
             }
             $other = $others[$id] ?? null;
             $out[] = [
@@ -561,7 +562,7 @@ final class Chat
         $links = [];
         $msgs = Database::all(
             "SELECT m.id, m.body, m.created_at FROM messages m
-             WHERE m.conversation_id = ? AND m.deleted_at IS NULL AND m.id > ? AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%')
+             WHERE m.conversation_id = ? AND m.deleted_at IS NULL AND m.id > ? AND m.e2ee_epoch = 0 AND (m.body LIKE '%http://%' OR m.body LIKE '%https://%')
              ORDER BY m.id DESC LIMIT 100",
             [$conversationId, (int) $member['visible_from_message_id']]
         );

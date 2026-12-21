@@ -58,6 +58,8 @@ Mit „Nachrichten aufbewahren (Tage)“ werden ältere Nachrichten samt Dateien
 
 ## Sicherheit
 
+**Ende-zu-Ende-Verschlüsselung:** Unter Administration > Sicherheit > Anmelderichtlinien wählst du, ob die Verschlüsselung verfügbar (Standard), erzwungen oder aus ist. «Erzwungen» lehnt unverschlüsselte Nachrichten in geeigneten Unterhaltungen ab, die Personen müssen vorher ihre Verschlüsselung einrichten. Du kannst Passphrasen nicht zurücksetzen und keine verschlüsselten Nachrichten lesen. Vergisst jemand die Passphrase, kann die Person ihre Schlüssel mit dem Konto-Passwort zurücksetzen, ältere verschlüsselte Nachrichten bleiben dann aber unlesbar, bis andere Mitglieder erneut freigeben. Siehe `docs/ENCRYPTION.md`.
+
 Unter **Sicherheit**: 2FA für Administratoren vorschreiben (wer keine hat, wird nach der Anmeldung zur Einrichtung geleitet), Passwort-Ablauf (Tage), Sperre nach Fehlversuchen (Anzahl/Minuten), Liste **gesperrter Konten** mit „Sperre aufheben“, Kennzahlen zu 2FA und Fehlversuchen sowie die Konfiguration der **Einmalanmeldung (OpenID Connect)**. Richte zuerst dein eigenes 2FA ein, bevor du es vorschreibst.
 
 Pro Person (Benutzer → Verwalten): *Sperre aufheben*, *Passwortwechsel verlangen* (bei der nächsten Aktion), *2FA zurücksetzen* (bei Geräteverlust).

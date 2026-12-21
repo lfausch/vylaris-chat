@@ -1,5 +1,12 @@
 # Änderungen
 
+## 2.5.0 – Ende-zu-Ende-Verschlüsselung
+
+* **Ende-zu-Ende-Verschlüsselung:** Nachrichten, Dateien, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen werden im Browser verschlüsselt. Server, Administration und Datenbankzugriff sehen nur Chiffretext. Eigene Passphrase, Sicherheitsnummern zum Vergleichen, automatische Schlüsselfreigabe für später einrichtende Mitglieder und Schlüsselerneuerung beim Austritt von Mitgliedern. Aufbau siehe `docs/ENCRYPTION.md`.
+* **Ausnahmen mit Hinweis:** Link-Vorschauen, Unterhaltungen mit dem KI-Assistenten und der Chat in Videokonferenzen sind nicht Ende-zu-Ende-verschlüsselt und im Chat entsprechend gekennzeichnet. Umfragen, Termine und Systemmeldungen bleiben lesbar.
+* **Administration:** Neue Einstellung «Ende-zu-Ende-Verschlüsselung» (verfügbar, erzwungen oder aus). Gemeldete verschlüsselte Nachrichten sind für die Administration nicht einsehbar.
+* **Suche:** Verschlüsselte Nachrichten finden sich nur aus den auf dem Gerät geladenen Verläufen. Die lokale Offline-Kopie enthält sie nur als Chiffretext.
+
 ## 2.4.0 – Update-Kanäle und neue Update-Seite
 
 * **Update-Kanal:** Unter Administration > Update lässt sich zwischen «Stable» (nur reguläre Releases) und «Beta» (Stable und Vorabversionen) wählen. Der Wechsel installiert nichts und löst nur eine neue Prüfung aus.

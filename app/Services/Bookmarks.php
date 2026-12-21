@@ -41,7 +41,7 @@ final class Bookmarks
     public static function listFor(int $userId, int $limit = 200): array
     {
         $rows = Database::all(
-            'SELECT b.message_id, b.created_at AS bookmarked_at, m.conversation_id, m.kind, m.body, m.created_at, m.thread_root_id,
+            'SELECT b.message_id, b.created_at AS bookmarked_at, m.conversation_id, m.sender_id, m.e2ee_epoch, m.kind, m.body, m.created_at, m.thread_root_id,
                     u.display_name AS sender_name,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice
@@ -60,6 +60,7 @@ final class Bookmarks
             'sender_name' => $r['sender_name'] ?? 'System',
             'kind' => $r['kind'],
             'preview' => self::preview($r),
+            'enc' => E2ee::enc($r, 'preview'),
             'created_at' => iso($r['created_at']),
             'bookmarked_at' => iso($r['bookmarked_at']),
             'in_thread' => !empty($r['thread_root_id']),
@@ -69,6 +70,9 @@ final class Bookmarks
     /** Kurzvorschau einer Nachrichtenzeile (mit Spalten body, kind, att, voice). */
     public static function preview(array $r): string
     {
+        if ((int) ($r['e2ee_epoch'] ?? 0) > 0) {
+            return 'Verschlüsselte Nachricht';
+        }
         $text = mb_substr(trim(preg_replace('/\s+/u', ' ', (string) $r['body']) ?? ''), 0, 160);
         if ($text !== '') {
             return $text;

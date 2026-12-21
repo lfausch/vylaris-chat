@@ -15,6 +15,8 @@ final class Messages
     public const REACTIONS = ['👍', '👎', '❤️', '😂', '😮', '😢', '🎉', '🙏', '✅', '👀', '🔥', '💯', '👏', '🙌', '🤝', '😍', '🤔', '😅', '🚀', '💡', '⭐', '❌', '⚠️', '👋'];
     /** Nachrichtenarten, die Inhalt von Personen enthalten (alles ausser Systemmeldungen). */
     public const USER_KINDS = ['text', 'poll', 'event'];
+    /** Maximale Länge eines Chiffretexts (Base64 von IV, Nutzdaten und Tag) inklusive Anhangsangaben. */
+    public const MAX_CIPHER = 60000;
 
     // ---------------------------------------------------------------- Hilfen
 
@@ -31,6 +33,7 @@ final class Messages
             'width' => $a['width'] !== null ? (int) $a['width'] : null,
             'height' => $a['height'] !== null ? (int) $a['height'] : null,
             'created_at' => iso($a['created_at'] ?? null),
+            'e2ee' => !empty($a['e2ee']),
         ];
     }
 
@@ -64,6 +67,19 @@ final class Messages
             $out[$r['username']] = ['id' => (int) $r['id'], 'username' => $r['username']];
         }
         return $out;
+    }
+
+    /** @param mixed $ids @return list<int> Nur aktive Mitglieder ausser dem Absender. */
+    private static function memberIds(int $conversationId, mixed $ids, int $senderId): array
+    {
+        $ids = is_array($ids) ? array_slice(array_values(array_unique(array_filter(array_map('intval', $ids)))), 0, 50) : [];
+        if (!$ids) {
+            return [];
+        }
+        return array_map('intval', array_column(Database::all(
+            'SELECT user_id FROM conversation_members WHERE conversation_id = ? AND left_at IS NULL AND user_id <> ? AND user_id IN (' . Database::in($ids) . ')',
+            array_merge([$conversationId, $senderId], $ids)
+        ), 'user_id'));
     }
 
     private static function normalizeBody(string $body): string
@@ -127,17 +143,18 @@ final class Messages
         $replies = [];
         if ($replyIds) {
             foreach (Database::all(
-                'SELECT m.id, m.body, m.deleted_at, u.display_name,
+                'SELECT m.id, m.body, m.deleted_at, m.e2ee_epoch, m.conversation_id, m.sender_id, u.display_name,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice
                  FROM messages m LEFT JOIN users u ON u.id = m.sender_id WHERE m.id IN (' . Database::in($replyIds) . ')',
                 $replyIds
             ) as $r) {
-                $text = $r['deleted_at'] !== null ? '' : mb_substr(preg_replace('/\s+/u', ' ', (string) $r['body']) ?? '', 0, 140);
-                if ($text === '' && $r['deleted_at'] === null && (int) $r['att'] > 0) {
+                $enc = E2ee::enc($r, 'text');
+                $text = $r['deleted_at'] !== null || $enc !== null ? '' : mb_substr(preg_replace('/\s+/u', ' ', (string) $r['body']) ?? '', 0, 140);
+                if ($text === '' && $enc === null && $r['deleted_at'] === null && (int) $r['att'] > 0) {
                     $text = (int) $r['voice'] > 0 ? 'Sprachnachricht' : 'Anhang';
                 }
-                $replies[(int) $r['id']] = ['id' => (int) $r['id'], 'sender_name' => $r['display_name'] ?? 'Unbekannt', 'text' => $text, 'deleted' => $r['deleted_at'] !== null];
+                $replies[(int) $r['id']] = ['id' => (int) $r['id'], 'sender_name' => $r['display_name'] ?? 'Unbekannt', 'text' => $text, 'deleted' => $r['deleted_at'] !== null] + ($enc !== null ? ['enc' => $enc] : []);
             }
         }
 
@@ -240,7 +257,8 @@ final class Messages
                 'conversation_id' => (int) $r['conversation_id'],
                 'kind' => $r['kind'],
                 'sender' => $r['sender_id'] ? ($senders[(int) $r['sender_id']] ?? null) : null,
-                'body' => $deleted ? '' : (string) $r['body'],
+                'body' => $deleted || (int) ($r['e2ee_epoch'] ?? 0) > 0 ? '' : (string) $r['body'],
+                'enc' => $deleted ? null : E2ee::enc($r),
                 'deleted' => $deleted,
                 'edited_at' => iso($r['edited_at']),
                 'created_at' => iso($r['created_at']),
@@ -335,14 +353,24 @@ final class Messages
      * @param int[] $attachmentIds
      * @return array{message:array,duplicate:bool}
      */
-    public static function send(array $user, int $conversationId, string $body, ?string $clientUid, ?int $replyTo, array $attachmentIds, ?int $threadRoot = null): array
+    public static function send(array $user, int $conversationId, string $body, ?string $clientUid, ?int $replyTo, array $attachmentIds, ?int $threadRoot = null, ?array $e2ee = null, bool $forwarded = false): array
     {
         Privacy::assertNotRestricted($user);
         $uid = (int) $user['id'];
         $member = Chat::requireMember($conversationId, $uid);
-        $body = self::normalizeBody($body);
-        if (mb_strlen($body) > self::MAX_BODY) {
-            throw new HttpException(422, 'Die Nachricht ist zu lang (maximal ' . self::MAX_BODY . ' Zeichen).');
+        if ($e2ee !== null) {
+            // Ende-zu-Ende: Der Server sieht nur Chiffretext und prüft Form, Länge und Schlüsselgeneration
+            E2ee::assertSendable($conversationId, (int) $e2ee['epoch']);
+            $body = E2ee::token($body, self::MAX_CIPHER);
+            $e2ee['mention_ids'] = self::memberIds($conversationId, $e2ee['mention_ids'] ?? [], $uid);
+        } else {
+            if (E2ee::plaintextForbidden($conversationId)) {
+                throw new HttpException(422, 'Diese Unterhaltung erfordert Ende-zu-Ende-Verschlüsselung. Bitte aktualisiere die App.', ['e2ee_required' => true]);
+            }
+            $body = self::normalizeBody($body);
+            if (mb_strlen($body) > self::MAX_BODY) {
+                throw new HttpException(422, 'Die Nachricht ist zu lang (maximal ' . self::MAX_BODY . ' Zeichen).');
+            }
         }
         if ($body === '' && !$attachmentIds) {
             throw new HttpException(422, 'Die Nachricht ist leer.');
@@ -389,14 +417,14 @@ final class Messages
         }
 
         try {
-            $row = self::create($user, $conversationId, $body, $clientUid, $replyTo, false, function (int $messageId) use ($attachmentIds) {
+            $row = self::create($user, $conversationId, $body, $clientUid, $replyTo, $forwarded, function (int $messageId) use ($attachmentIds) {
                 if ($attachmentIds) {
                     Database::exec(
                         'UPDATE message_attachments SET message_id = ? WHERE id IN (' . Database::in($attachmentIds) . ') AND message_id IS NULL',
                         array_merge([$messageId], $attachmentIds)
                     );
                 }
-            }, 'text', $threadRoot);
+            }, 'text', $threadRoot, $e2ee);
         } catch (\PDOException $e) {
             // Gleichzeitiger Doppel-Request mit derselben client_uid
             if ($clientUid !== null && $e->getCode() === '23000') {
@@ -407,7 +435,9 @@ final class Messages
             }
             throw $e;
         }
-        Ai::afterSend($row, $user);
+        if ($e2ee === null) {
+            Ai::afterSend($row, $user);
+        }
         return ['message' => self::hydrate([$row], $uid)[0], 'duplicate' => false];
     }
 
@@ -415,14 +445,15 @@ final class Messages
      * Gemeinsame Einfüge-Logik für Senden, Weiterleiten sowie Umfragen und Termine.
      * Thread-Antworten erscheinen nicht im Hauptverlauf: Sie ändern weder die Vorschau noch die Lesemarke der Unterhaltung.
      */
-    public static function create(array $user, int $conversationId, string $body, ?string $clientUid, ?int $replyTo, bool $forwarded, ?callable $inTx = null, string $kind = 'text', ?int $threadRoot = null): array
+    public static function create(array $user, int $conversationId, string $body, ?string $clientUid, ?int $replyTo, bool $forwarded, ?callable $inTx = null, string $kind = 'text', ?int $threadRoot = null, ?array $e2ee = null): array
     {
         $uid = (int) $user['id'];
-        $mentions = self::resolveMentions($body, $conversationId, $uid);
-        $id = (int) Database::transaction(function () use ($uid, $conversationId, $body, $clientUid, $replyTo, $forwarded, $mentions, $inTx, $kind, $threadRoot) {
+        $mentions = $e2ee !== null ? array_map(static fn (int $i): array => ['id' => $i], $e2ee['mention_ids'] ?? []) : self::resolveMentions($body, $conversationId, $uid);
+        $epoch = $e2ee !== null ? (int) $e2ee['epoch'] : 0;
+        $id = (int) Database::transaction(function () use ($uid, $conversationId, $body, $clientUid, $replyTo, $forwarded, $mentions, $inTx, $kind, $threadRoot, $epoch) {
             $id = Database::insert(
-                'INSERT INTO messages (conversation_id, sender_id, client_uid, kind, body, reply_to_id, thread_root_id, forwarded, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
-                [$conversationId, $uid, $clientUid, $kind, $body, $replyTo, $threadRoot, $forwarded ? 1 : 0, now()]
+                'INSERT INTO messages (conversation_id, sender_id, client_uid, kind, body, reply_to_id, thread_root_id, forwarded, e2ee_epoch, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                [$conversationId, $uid, $clientUid, $kind, $body, $replyTo, $threadRoot, $forwarded ? 1 : 0, $epoch, now()]
             );
             foreach ($mentions as $mn) {
                 Database::exec('INSERT IGNORE INTO message_mentions (message_id, user_id) VALUES (?, ?)', [$id, $mn['id']]);
@@ -488,7 +519,7 @@ final class Messages
 
     // ------------------------------------------------------------- Bearbeiten
 
-    public static function edit(array $user, int $messageId, string $body): array
+    public static function edit(array $user, int $messageId, string $body, ?array $e2ee = null): array
     {
         Privacy::assertNotRestricted($user);
         $uid = (int) $user['id'];
@@ -503,9 +534,19 @@ final class Messages
         if ($minutes > 0 && time() - strtotime($msg['created_at'] . ' UTC') > $minutes * 60) {
             throw new HttpException(403, "Nachrichten können nur $minutes Minuten nach dem Senden bearbeitet werden.");
         }
-        $body = self::normalizeBody($body);
-        if (mb_strlen($body) > self::MAX_BODY) {
-            throw new HttpException(422, 'Die Nachricht ist zu lang.');
+        $wasEnc = (int) ($msg['e2ee_epoch'] ?? 0) > 0;
+        if ($wasEnc !== ($e2ee !== null)) {
+            throw new HttpException(422, $wasEnc ? 'Verschlüsselte Nachrichten können nur verschlüsselt bearbeitet werden.' : 'Diese Nachricht wurde unverschlüsselt gesendet und bleibt es.');
+        }
+        if ($e2ee !== null) {
+            E2ee::assertSendable((int) $msg['conversation_id'], (int) $e2ee['epoch']);
+            $body = E2ee::token($body, self::MAX_CIPHER);
+            $e2ee['mention_ids'] = self::memberIds((int) $msg['conversation_id'], $e2ee['mention_ids'] ?? [], $uid);
+        } else {
+            $body = self::normalizeBody($body);
+            if (mb_strlen($body) > self::MAX_BODY) {
+                throw new HttpException(422, 'Die Nachricht ist zu lang.');
+            }
         }
         $hasAtt = (bool) Database::value('SELECT 1 FROM message_attachments WHERE message_id = ? LIMIT 1', [$messageId]);
         if ($body === '' && !$hasAtt) {
@@ -515,10 +556,11 @@ final class Messages
             return self::hydrate([$msg], $uid)[0];
         }
         $convId = (int) $msg['conversation_id'];
-        $mentions = self::resolveMentions($body, $convId, $uid);
+        $mentions = $e2ee !== null ? array_map(static fn (int $i): array => ['id' => $i], $e2ee['mention_ids']) : self::resolveMentions($body, $convId, $uid);
         $old = array_map('intval', array_column(Database::all('SELECT user_id FROM message_mentions WHERE message_id = ?', [$messageId]), 'user_id'));
-        Database::transaction(function () use ($messageId, $body, $mentions) {
-            Database::exec('UPDATE messages SET body = ?, edited_at = ? WHERE id = ?', [$body, now(), $messageId]);
+        $epoch = $e2ee !== null ? (int) $e2ee['epoch'] : 0;
+        Database::transaction(function () use ($messageId, $body, $mentions, $epoch) {
+            Database::exec('UPDATE messages SET body = ?, e2ee_epoch = ?, edited_at = ? WHERE id = ?', [$body, $epoch, now(), $messageId]);
             Database::exec('DELETE FROM message_mentions WHERE message_id = ?', [$messageId]);
             foreach ($mentions as $mn) {
                 Database::exec('INSERT IGNORE INTO message_mentions (message_id, user_id) VALUES (?, ?)', [$messageId, $mn['id']]);
@@ -631,12 +673,18 @@ final class Messages
         if ($msg['deleted_at'] !== null || $msg['kind'] !== 'text') {
             throw new HttpException(422, 'Diese Nachricht kann nicht weitergeleitet werden.');
         }
+        if ((int) ($msg['e2ee_epoch'] ?? 0) > 0) {
+            throw new HttpException(422, 'Verschlüsselte Nachrichten werden im Browser weitergeleitet. Bitte lade die Seite neu.');
+        }
         $targets = array_slice(array_values(array_unique($targetConversationIds)), 0, 10);
         if (!$targets) {
             throw new HttpException(422, 'Bitte wähle mindestens eine Unterhaltung aus.');
         }
         foreach ($targets as $t) {
             Chat::requireMember((int) $t, $uid);
+            if (E2ee::plaintextForbidden((int) $t)) {
+                throw new HttpException(422, 'Die Zielunterhaltung erfordert Ende-zu-Ende-Verschlüsselung. Bitte lade die Seite neu.');
+            }
         }
         if (!RateLimiter::hit('msg_send', (string) $uid, 60, 60)) {
             throw new HttpException(429, 'Du sendest zu schnell. Bitte warte einen Moment.');

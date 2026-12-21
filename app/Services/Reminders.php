@@ -46,7 +46,7 @@ final class Reminders
     public static function listFor(int $userId): array
     {
         $rows = Database::all(
-            'SELECT r.message_id, r.remind_at, m.conversation_id, m.kind, m.body, m.created_at, u.display_name AS sender_name,
+            'SELECT r.message_id, r.remind_at, m.conversation_id, m.sender_id, m.e2ee_epoch, m.kind, m.body, m.created_at, u.display_name AS sender_name,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice
              FROM message_reminders r
@@ -63,6 +63,7 @@ final class Reminders
             'sender_name' => $r['sender_name'] ?? 'System',
             'kind' => $r['kind'],
             'preview' => Bookmarks::preview($r),
+            'enc' => E2ee::enc($r, 'preview'),
             'created_at' => iso($r['created_at']),
             'remind_at' => iso($r['remind_at']),
         ], $rows);
@@ -126,7 +127,7 @@ final class Reminders
             $mid = (int) $r['message_id'];
             $cid = (int) $r['conversation_id'];
             $row = Database::one(
-                'SELECT m.id, m.kind, m.body, u.display_name AS sender_name,
+                'SELECT m.id, m.kind, m.body, m.e2ee_epoch, u.display_name AS sender_name,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                         (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice,
                         p.processing_restricted_at, p.last_visible_at, p.is_active

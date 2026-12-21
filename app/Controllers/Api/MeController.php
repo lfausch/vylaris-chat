@@ -62,7 +62,7 @@ final class MeController extends Controller
             ],
             'reactions' => Messages::REACTIONS,
             'base' => app_base_path(),
-            'e2ee' => false,
+            'e2ee' => ['mode' => \App\Services\E2ee::mode()],
             'realtime' => Settings::get('realtime_mode') === 'sse' ? 'sse' : 'poll',
             'push' => Settings::bool('push_enabled') ? ['public_key' => Settings::get('vapid_public')] : null,
             'meets' => \App\Services\Meets::enabled() ? ['origin' => \App\Services\Meets::embedOrigin()] : null,

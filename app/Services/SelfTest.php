@@ -56,6 +56,7 @@ final class SelfTest
         self::group('Zusammenarbeit: Threads, Umfragen, Termine, Entwürfe, Gäste (Testdaten, wird zurückgerollt)', self::collaboration(), true);
         self::group('Videokonferenzen (Testdaten, wird zurückgerollt)', self::meetings(), true);
         self::group('Notizen und KI-Assistent (Testdaten, wird zurückgerollt)', self::assistant(), true);
+        self::group('Ende-zu-Ende-Verschlüsselung (Testdaten, wird zurückgerollt)', self::encryption(), true);
         self::group('Backup, Betrieb und Prüfpaket', self::operations());
         self::group('Aktualisierung', self::updating());
         self::group('Änderungsprotokoll', self::changelog());
@@ -757,6 +758,74 @@ final class SelfTest
                 self::eq(204, Meets::handleWebhook($other, $ts, $sig($ts, $other)), 'Fremder Raum wird ignoriert');
                 $view = Meets::views([$row], (int) $b['id']);
                 self::ok(!reset($view)['active'], 'Ansicht zeigt beendetes Meeting als aktiv');
+            },
+        ];
+    }
+
+    private static function encryption(): array
+    {
+        $mode = Settings::get('e2ee_mode');
+        return [
+            'Verschlüsselte Nachrichten: Server speichert nur Chiffretext, Generation wird geprüft' => static function () use ($mode) {
+                Settings::set('e2ee_mode', 'optional');
+                $a = self::newUser('EA');
+                $b = self::newUser('EB');
+                $cid = Chat::directWith((int) $a['id'], (int) $b['id']);
+                $pub = rtrim(strtr(base64_encode(random_bytes(65)), '+/', '-_'), '=');
+                foreach ([$a, $b] as $u) {
+                    E2ee::setup((int) $u['id'], base64_encode(random_bytes(65)), json_encode(['v' => 1, 'c' => 'x']));
+                }
+                $wrap = json_encode(['v' => 1, 'e' => 'a', 'i' => 'b', 'c' => 'c']);
+                $members = E2ee::state($cid, (int) $a['id'])['members'];
+                $wraps = array_map(static fn (array $m): array => ['user_id' => $m['user_id'], 'key_version' => $m['key_version'], 'wrapped_key' => $wrap], $members);
+                E2ee::storeWraps($cid, (int) $a['id'], 1, $wraps, true);
+                self::eq(1, (int) Database::value('SELECT e2ee_epoch FROM conversations WHERE id = ?', [$cid]), 'Generation');
+                $cipher = base64_encode(random_bytes(60));
+                $res = Messages::send($a, $cid, $cipher, null, null, [], null, ['epoch' => 1, 'mention_ids' => []]);
+                $m = $res['message'];
+                self::eq('', $m['body'], 'Klartextfeld muss leer sein');
+                self::ok(is_array($m['enc'] ?? null) && $m['enc']['b'] === $cipher && $m['enc']['e'] === 1, 'Chiffretext fehlt in der Antwort');
+                self::eq($cipher, (string) Database::value('SELECT body FROM messages WHERE id = ?', [$m['id']]), 'Ablage');
+                self::denies(409, static fn () => Messages::send($a, $cid, $cipher, null, null, [], null, ['epoch' => 5, 'mention_ids' => []]), 'Falsche Generation');
+                self::denies(422, static fn () => Messages::send($a, $cid, 'kein base64 !', null, null, [], null, ['epoch' => 1, 'mention_ids' => []]), 'Ungültiger Chiffretext');
+                $found = Search::run((int) $b['id'], substr(preg_replace('/[^A-Za-z0-9]/', '', $cipher), 0, 10), ['type' => 'messages']);
+                self::ok(!array_filter($found['messages'] ?? [], static fn (array $x): bool => (int) $x['id'] === (int) $m['id']), 'Serversuche darf verschlüsselte Nachrichten nicht finden');
+                Settings::set('e2ee_mode', 'required');
+                self::denies(422, static fn () => Messages::send($a, $cid, 'Klartext', null, null, []), 'Klartext im Modus «erzwungen»');
+                self::denies(422, static fn () => Drafts::save((int) $a['id'], $cid, 0, 'klartext-entwurf', null, 'abcdef12'), 'Klartext-Entwurf in verschlüsselter Unterhaltung');
+                Drafts::save((int) $a['id'], $cid, 0, 'e2ee1:1:' . base64_encode(random_bytes(30)), null, 'abcdef12');
+                Settings::set('e2ee_mode', $mode);
+                unset($pub);
+            },
+            'Austritt erzwingt neuen Schlüssel, Ausgeschiedene verlieren den Zugriff' => static function () use ($mode) {
+                Settings::set('e2ee_mode', 'optional');
+                $a = self::newUser('EG');
+                $b = self::newUser('EH');
+                foreach ([$a, $b] as $u) {
+                    E2ee::setup((int) $u['id'], base64_encode(random_bytes(65)), json_encode(['v' => 1, 'c' => 'x']));
+                }
+                $gid = Chat::createGroup((int) $a['id'], 'Selftest-E2EE', '', [(int) $b['id']]);
+                $wrap = json_encode(['v' => 1, 'e' => 'a', 'i' => 'b', 'c' => 'c']);
+                $wraps = array_map(static fn (array $m): array => ['user_id' => $m['user_id'], 'key_version' => $m['key_version'], 'wrapped_key' => $wrap], E2ee::state($gid, (int) $a['id'])['members']);
+                E2ee::storeWraps($gid, (int) $a['id'], 1, $wraps, true);
+                self::ok(count(E2ee::myKeys((int) $b['id'])) >= 1, 'Mitglied hat Schlüssel');
+                Chat::leave($gid, (int) $b['id']);
+                self::ok(E2ee::state($gid, (int) $a['id'])['rotate'] === true, 'Erneuerung wird verlangt');
+                self::eq([], array_values(array_filter(E2ee::myKeys((int) $b['id']), static fn (array $k): bool => $k['conversation_id'] === $gid)), 'Ausgeschiedene erhalten keine Schlüssel mehr');
+                self::denies(409, static fn () => Messages::send($a, $gid, base64_encode(random_bytes(40)), null, null, [], null, ['epoch' => 1, 'mention_ids' => []]), 'Senden ohne Erneuerung');
+                $own = array_map(static fn (array $m): array => ['user_id' => $m['user_id'], 'key_version' => $m['key_version'], 'wrapped_key' => $wrap], E2ee::state($gid, (int) $a['id'])['members']);
+                E2ee::storeWraps($gid, (int) $a['id'], 2, $own, true);
+                self::eq(2, (int) Database::value('SELECT e2ee_epoch FROM conversations WHERE id = ?', [$gid]), 'Neue Generation');
+                Messages::send($a, $gid, base64_encode(random_bytes(40)), null, null, [], null, ['epoch' => 2, 'mention_ids' => []]);
+                self::eq(0, (int) Database::value('SELECT COUNT(*) FROM conversation_keys WHERE conversation_id = ? AND user_id = ?', [$gid, (int) $b['id']]), 'Schlüssel Ausgeschiedener gelöscht');
+                Settings::set('e2ee_mode', $mode);
+            },
+            'Verschlüsselung: KI-Unterhaltungen und Umfragen sind ausgenommen, Dateien ohne Inhaltsdaten' => static function () {
+                $files = (string) file_get_contents(ROOT_PATH . '/app/Services/Files.php');
+                self::ok(str_contains($files, "'verschluesselt.bin'") && str_contains($files, 'uploadEncrypted'), 'Verschlüsselter Upload fehlt');
+                $svc = (string) file_get_contents(ROOT_PATH . '/app/Services/E2ee.php');
+                self::ok(str_contains($svc, 'is_bot = 1'), 'KI-Unterhaltungen müssen ausgenommen sein');
+                self::ok(!str_contains((string) file_get_contents(ROOT_PATH . '/app/Services/Notifications.php'), "['body']"), 'Benachrichtigungen dürfen keinen Nachrichtentext enthalten');
             },
         ];
     }

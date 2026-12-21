@@ -44,7 +44,7 @@ Eine eingeschränkte Person kann sich anmelden, lesen, ihre Daten exportieren un
 3. **Auftragsbearbeitungsverträge** mit Hosting- und SMTP-Anbieter (Art. 9 DSG; Art. 28 DSGVO).
 4. **Datenschutz-Folgenabschätzung** prüfen (Art. 22 DSG; Art. 35 DSGVO), insbesondere bei Verdacht auf Leistungs- oder Verhaltenskontrolle. Der Messenger wertet Inhalte nicht aus.
 5. **Verletzungen der Datensicherheit** melden (Art. 24 DSG: so rasch als möglich an den EDÖB; Art. 33 DSGVO: binnen 72 Stunden). Siehe Ablauf unten.
-6. **Interne Regeln**: Nutzungsreglement, Umgang mit privaten Nachrichten, Zugriff auf Serverebene (Datenbank) einschränken, da keine Ende-zu-Ende-Verschlüsselung besteht.
+6. **Interne Regeln**: Nutzungsreglement, Umgang mit privaten Nachrichten, Zugriff auf Serverebene (Datenbank) einschränken. Ende-zu-Ende-verschlüsselte Inhalte sind dort nur als Chiffretext sichtbar, unverschlüsselte Ausnahmen (Link-Vorschauen, KI-Assistent, Videokonferenz-Chat, Umfragen und Termine) und Metadaten dagegen schon, siehe `docs/SECURITY.md`.
 7. **Auslandsbezug**: Standort der Server und Anbieter in der Erklärung angeben, bei Drittländern Garantien (Standardvertragsklauseln) sicherstellen.
 
 ## 3. Vorlage: Verzeichnis der Bearbeitungstätigkeiten

@@ -17,7 +17,7 @@ final class MessageController extends Controller
 
     public function edit(Request $r): Response
     {
-        return $this->json(['message' => Messages::edit($this->user(), $this->id($r), $r->str('body', '', Messages::MAX_BODY + 100))]);
+        return $this->json(['message' => Messages::edit($this->user(), $this->id($r), $r->str('body', '', Messages::MAX_CIPHER + 100), $r->int('e2ee_epoch') > 0 ? ['epoch' => $r->int('e2ee_epoch'), 'mention_ids' => $r->intList('mention_ids')] : null)]);
     }
 
     public function delete(Request $r): Response

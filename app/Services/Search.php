@@ -46,7 +46,7 @@ final class Search
             $where = "m.deleted_at IS NULL AND m.kind IN ('text','poll','event')";
             $params = [$userId];
             if ($q !== '') {
-                $where .= ' AND m.body LIKE ?';
+                $where .= ' AND m.e2ee_epoch = 0 AND m.body LIKE ?';
                 $params[] = '%' . User::escapeLike($q) . '%';
             }
             if ($fromUser > 0) {

@@ -98,6 +98,49 @@ final class Files
     /**
      * @param array{duration_ms:int}|null $voice Sprachnachricht: erzwingt Audioformat, Dauer-Limit und festen Dateinamen
      */
+    /**
+     * Im Browser verschlüsselte Datei ablegen. Der Server sieht nur Chiffretext: Name, Typ und Abmessungen stehen
+     * verschlüsselt in der Nachricht. Es gibt weder Vorschaubilder noch Inhaltsprüfung.
+     */
+    public static function uploadEncrypted(int $userId, int $conversationId, array $file): array
+    {
+        $uploader = User::find($userId);
+        if ($uploader) {
+            Privacy::assertNotRestricted($uploader);
+        }
+        Chat::requireMember($conversationId, $userId);
+        if (!E2ee::enabled() || !E2ee::eligible($conversationId)) {
+            throw new HttpException(422, 'Diese Unterhaltung kann nicht Ende-zu-Ende verschlüsselt werden.');
+        }
+        if (!RateLimiter::hit('upload', (string) $userId, 40, 600)) {
+            throw new HttpException(429, 'Zu viele Uploads. Bitte warte einen Moment.');
+        }
+        if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file((string) $file['tmp_name'])) {
+            throw new HttpException(422, 'Der Upload ist fehlgeschlagen. Bitte versuche es erneut.');
+        }
+        $tmp = (string) $file['tmp_name'];
+        $size = (int) filesize($tmp);
+        if ($size <= 16) {
+            throw new HttpException(422, 'Die Datei ist leer.');
+        }
+        if ($size > self::maxBytes() + 1024) {
+            throw new HttpException(413, 'Die Datei ist grösser als erlaubt (' . human_size(self::maxBytes()) . ').');
+        }
+        $storage = bin2hex(random_bytes(20));
+        $dest = self::path($storage);
+        self::ensureDir(dirname($dest));
+        if (!move_uploaded_file($tmp, $dest)) {
+            throw new HttpException(500, 'Die Datei konnte nicht gespeichert werden.');
+        }
+        @chmod($dest, 0640);
+        $id = Database::insert(
+            'INSERT INTO message_attachments (message_id, conversation_id, uploader_id, storage_name, original_name, mime_type, size_bytes, is_image, width, height, is_voice, duration_ms, e2ee, created_at)
+             VALUES (NULL,?,?,?,?,?,?,0,NULL,NULL,0,NULL,1,?)',
+            [$conversationId, $userId, $storage, 'verschluesselt.bin', 'application/octet-stream', $size, now()]
+        );
+        return Messages::attachmentView(Database::one('SELECT * FROM message_attachments WHERE id = ?', [$id]) ?? []);
+    }
+
     public static function upload(int $userId, int $conversationId, array $file, ?array $voice = null): array
     {
         if ($voice !== null) {

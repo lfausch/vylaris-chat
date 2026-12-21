@@ -26,13 +26,28 @@
 
 ## Admin-Zugriff auf Nachrichten
 
-Administratoren sehen **keine** privaten Nachrichten. Sie verwalten Konten, Gruppenstruktur und Einstellungen. Einsehbar ist nur eine einzelne **gemeldete** Nachricht, jede Einsicht wird protokolliert. Beachte: Wer **technischen** Zugriff auf Datenbank oder Server hat (Hoster, Systemadministration), kann Nachrichten technisch lesen, weil sie nicht Ende-zu-Ende-verschlüsselt sind. Das ist organisatorisch zu regeln.
+Administratoren sehen **keine** privaten Nachrichten. Sie verwalten Konten, Gruppenstruktur und Einstellungen. Einsehbar ist nur eine einzelne **gemeldete** Nachricht, jede Einsicht wird protokolliert. Bei Ende-zu-Ende-verschlüsselten Nachrichten ist nicht einmal das möglich: Auch eine gemeldete Nachricht bleibt für die Administration unlesbar, die meldende Person beschreibt das Problem in ihrer Begründung. Wer technischen Zugriff auf Datenbank oder Server hat, sieht bei verschlüsselten Nachrichten nur Chiffretext. Unverschlüsselte Inhalte (siehe unten) bleiben für ihn lesbar. Das ist organisatorisch zu regeln.
 
-## Keine Ende-zu-Ende-Verschlüsselung
+## Ende-zu-Ende-Verschlüsselung
 
-Nachrichten sind **nicht** Ende-zu-Ende-verschlüsselt. Sie werden per HTTPS übertragen und im Klartext in der Datenbank gespeichert (Server-seitige Suche und Wiederherstellbarkeit setzen das voraus). Die Architektur ist für eine spätere Erweiterung vorbereitet (getrennte Nachrichtenspeicherung, Geräte-/Schlüsselverwaltung könnte ergänzt werden), implementiert ist sie nicht.
+Ab Version 2.5.0 werden Nachrichten, Anhänge, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen **im Browser verschlüsselt**. Der Server, die Administration und wer die Datenbank liest, sehen nur Chiffretext. Die technische Beschreibung steht in `docs/ENCRYPTION.md`.
 
-Empfehlungen für den Betrieb: Datenbank-Backups verschlüsseln, Plattenverschlüsselung beim Hoster, Zugriff auf Server und Datenbank minimieren.
+**Ausnahmen (ausdrücklich nicht Ende-zu-Ende-verschlüsselt, in der Oberfläche gekennzeichnet):**
+
+* **Link-Vorschauen:** Für die Vorschau ruft der Server die Adresse ab. Die Karte weist darauf hin.
+* **KI-Assistent:** Unterhaltungen, in denen der KI-Assistent Mitglied ist, bleiben unverschlüsselt, weil der Assistent mitlesen muss. Über dem Eingabefeld und in den Details steht ein Hinweis.
+* **Videokonferenzen:** Video, Ton und der Chat im Meeting laufen über den externen Dienst. Die Meeting-Leiste und die Meeting-Karte weisen darauf hin.
+* **Umfragen, Termine, Meetings und Systemmeldungen** sind Inhalte, die der Server verarbeiten muss, und bleiben lesbar.
+
+**Für den Server weiterhin sichtbar (Metadaten):** wer in welcher Unterhaltung Mitglied ist, Zeitpunkte, Absender, Grösse von Nachrichten und Dateien, Reaktionen, Lesebestätigungen, Gruppen- und Unterhaltungsnamen, Anzahl und Zeitpunkt von Anhängen.
+
+**Grenzen, die man kennen muss:**
+
+* Die Anwendung wird als JavaScript vom Server geliefert. Ein **vollständig kompromittierter Server** könnte manipulierten Code ausliefern und so Klartext abgreifen. Das gilt für jede webbasierte Ende-zu-Ende-Verschlüsselung. Dagegen helfen strenge CSP (ist gesetzt), kontrollierte Updates und der Schutz des Servers.
+* Die **Passphrase kann nicht zurückgesetzt werden.** Wer sie vergisst, kann bisherige verschlüsselte Nachrichten nicht mehr lesen. Die Administration kann nicht helfen.
+* Die Zuordnung von öffentlichen Schlüsseln erfolgt über den Server. Wer ganz sicher gehen will, vergleicht die **Sicherheitsnummern** (Details der Unterhaltung, «Sicherheitsnummern»). Ändert sich der Schlüssel einer Person, wird nichts mehr für sie freigegeben, bis die Änderung bestätigt wurde.
+* Die Serversuche findet verschlüsselte Nachrichten nicht. Die Suche zeigt Treffer aus den Verläufen, die auf dem Gerät geladen sind.
+* Backups enthalten verschlüsselte Nachrichten nur als Chiffretext. Ohne die Passphrasen der Personen sind sie unlesbar, was gewollt ist.
 
 ## Bekannte Grenzen
 

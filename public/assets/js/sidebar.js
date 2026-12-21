@@ -10,6 +10,7 @@ import { mutedSuffix, savedDialog } from './comfort.js';
 import { toast, menu, skeletonList } from './ui.js';
 import { convMenu } from './chat.js';
 import { notificationsPanel, settingsDialog, profileDialog, newChatDialog, shortcutsDialog } from './dialogs.js';
+import { e2ee } from './e2ee.js';
 
 let root;
 const el = {};
@@ -447,6 +448,27 @@ async function runSearch() {
         h('span', { class: 'min-w-0' }, h('span', { class: 'block truncate text-sm font-medium' }, highlight(f.name, q)),
           h('span', { class: 'block truncate text-xs text-slate-500' }, `${f.conversation_name} · ${f.sender_name} · ${humanSize(f.size)}`))));
     }
+  }
+  // Ende-zu-Ende-verschlüsselte Nachrichten kann der Server nicht durchsuchen: Treffer aus bereits geladenen Verläufen
+  if (e2ee.status === 'ready' && q.trim().length >= 2) {
+    const ql = q.trim().toLowerCase();
+    const hits = [];
+    for (const cache of store.msgs.values()) {
+      for (const m of cache.items) {
+        if (m.e2ee && !m.deleted && !m._pending && m.body && m.body.toLowerCase().includes(ql)) hits.push(m);
+      }
+    }
+    hits.sort((a, b) => b.id - a.id);
+    if (hits.length) {
+      section('Verschlüsselte Nachrichten (geladene Verläufe)');
+      for (const m of hits.slice(0, 10)) {
+        box.append(h('button', { class: 'block w-full rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => openFromSearch(m.conversation_id, m.id) },
+          h('span', { class: 'flex items-baseline justify-between gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, store.conv(m.conversation_id)?.name || 'Unterhaltung'), h('span', { class: 'shrink-0 text-[11px] text-slate-400' }, listTime(m.created_at))),
+          h('span', { class: 'block truncate text-xs font-medium text-accent' }, m.sender?.display_name || ''),
+          h('span', { class: 'line-clamp-2 break-words text-[13px] text-slate-600 dark:text-neutral-300' }, highlight(m.body.slice(0, 200), q))));
+      }
+    }
+    box.append(h('p', { class: 'mt-2 flex items-start gap-1.5 px-2.5 text-[11px] text-slate-500 dark:text-neutral-400' }, icon('lock-alt', 'text-sm'), 'Verschlüsselte Nachrichten und Dateien sind nicht über den Server durchsuchbar. Gezeigt werden nur Treffer aus Verläufen, die auf diesem Gerät geladen sind.'));
   }
   el.list.append(box);
 }

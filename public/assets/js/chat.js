@@ -9,6 +9,8 @@ import {
 } from './util.js';
 import { recentEmojis, pushRecentEmoji, modal, toast, confirmDialog, menu, emojiPicker, closeMenu, skeletonMessages } from './ui.js';
 import { forwardDialog, reportDialog, lightbox } from './dialogs.js';
+import { e2ee, sendFields, editFields, uploadAttachment } from './e2ee.js';
+import { conversationNotice, noticeNode } from './e2ee-ui.js';
 import { voiceSupported, startVoice, cancelVoice, voiceRecording, voiceNode } from './voice.js';
 import { meetingNode, canStartMeeting, startMeeting } from './meets.js';
 import { saveConversation, loadConversation } from './offline.js';
@@ -235,6 +237,7 @@ export async function openConversation(id, { around = null, focus = true } = {})
   restoreDraft();
   syncUrl();
   loadDetails(id);
+  renderE2eeNotice();
   refreshPins();
 
   const cache = store.cache(id);
@@ -258,7 +261,7 @@ export async function openConversation(id, { around = null, focus = true } = {})
       const saved = e.status === 0 ? await loadConversation(store.me.id, id) : null;
       if (view.convId !== id) return;
       if (saved) {
-        cache.items = saved.messages;
+        cache.items = e2ee.status === 'ready' || e2ee.status === 'locked' ? (await e2ee.decryptTree(saved.messages)) : saved.messages;
         cache.hasBefore = true;
         cache.hasAfter = false;
         renderList('bottom');
@@ -575,10 +578,11 @@ function messageNode(m, { continues, last, group }) {
     if (m.kind === 'poll') body.append(pollNode(m));
     else if (m.kind === 'event') body.append(eventNode(m));
     else if (m.kind === 'meeting') body.append(meetingNode(m));
+    else if (m.undecryptable) body.append(h('p', { class: 'flex items-center gap-1.5 italic opacity-80' }, icon('lock-alt', 'text-base'), 'Verschlüsselte Nachricht. Der Schlüssel ist auf diesem Gerät nicht verfügbar.'));
     else if (m.body) {
       body.append(h('div', { class: 'msg-text' }, renderRich(m.body, { mentions: m.mentions, selfUsername: store.me.username, own })));
       const link = firstLink(m.body);
-      if (link) body.append(linkCard(link, own));
+      if (link) body.append(linkCard(link, own, { e2ee: !!m.e2ee }));
     }
     for (const a of m.attachments) body.append(attachmentNode(a, own));
   }
@@ -587,6 +591,7 @@ function messageNode(m, { continues, last, group }) {
     m.pinned && !m.deleted ? h('span', { title: 'Angeheftet', class: 'inline-flex' }, icon('pin', 'text-sm')) : null,
     m.bookmarked && !m.deleted ? h('span', { title: 'Gemerkt', class: 'inline-flex' }, icon('bookmark', 'text-sm')) : null,
     m.reminder_at && !m.deleted ? h('span', { title: `Erinnerung ${fullDate(m.reminder_at)}`, class: 'inline-flex' }, icon('alarm', 'text-sm')) : null,
+    m.e2ee && !m.deleted ? h('span', { title: 'Ende-zu-Ende-verschlüsselt', class: 'inline-flex' }, icon('lock-alt', 'text-sm')) : null,
     m.edited_at && !m.deleted ? h('span', { title: `Bearbeitet ${fullDate(m.edited_at)}` }, 'bearbeitet') : null,
     last || m._pending ? h('time', { datetime: m.created_at || '', title: fullDate(m.created_at) }, timeOf(m.created_at)) : null,
     own && !m.deleted && (last || m._pending) ? statusIcon(m) : null) : null;
@@ -808,6 +813,7 @@ function swipeToReply(row, col, m) {
 
 function attachmentNode(a, own) {
   if (a.voice) return voiceNode(a, own);
+  if (a.e2ee) return encryptedAttachmentNode(a, own);
   if (a.is_image) {
     const img = h('img', {
       src: url(`files/${a.id}?thumb=1`), alt: a.name, loading: 'lazy',
@@ -826,6 +832,36 @@ function attachmentNode(a, own) {
 }
 
 // ------------------------------------------------------------------ Aktionen
+
+/** Im Browser verschlüsselter Anhang: wird erst beim Anzeigen geladen und entschlüsselt. */
+function encryptedAttachmentNode(a, own) {
+  if (!a._k) {
+    return h('div', { class: 'mt-1.5 flex items-center gap-2 rounded-xl border border-dashed border-slate-300 px-3 py-2 text-xs italic opacity-80 dark:border-neutral-600' }, icon('lock-alt', 'text-lg'), 'Verschlüsselte Datei. Der Schlüssel ist auf diesem Gerät nicht verfügbar.');
+  }
+  const src = url(`files/${a.id}?download=1`);
+  const open = async () => {
+    try { const blob = await e2ee.fetchAttachment(a, src); return URL.createObjectURL(blob); } catch (e) { toast(e.message || 'Die Datei konnte nicht entschlüsselt werden.', 'error'); return null; }
+  };
+  if (a.is_image) {
+    const img = h('img', { alt: a.name, class: 'max-h-72 w-auto max-w-full rounded-xl object-cover', width: a.width && a.height ? Math.min(a.width, 360) : null, height: a.width && a.height ? Math.round(Math.min(a.width, 360) * a.height / a.width) : null });
+    let blobUrl = null;
+    open().then((u) => { blobUrl = u; if (u) img.src = u; });
+    return h('button', { class: 'mt-1.5 block min-h-[3rem] min-w-[3rem] overflow-hidden rounded-xl bg-black/5', onclick: () => lightbox({ ...a, _src: blobUrl }), 'aria-label': `Bild ${a.name} vergrössern` }, img);
+  }
+  return h('button', {
+    type: 'button', class: `mt-1.5 flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition ${own ? 'border-white/25 bg-white/10 hover:bg-white/20' : 'border-slate-200 bg-slate-50 hover:bg-slate-100 dark:border-neutral-700 dark:bg-neutral-800/60 dark:hover:bg-neutral-700'}`,
+    'aria-label': `${a.name}, ${humanSize(a.size)}, entschlüsseln und herunterladen`,
+    onclick: async () => {
+      const u = await open();
+      if (!u) return;
+      const link = h('a', { href: u, download: a.name });
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 15000);
+    },
+  }, icon('file-blank', 'text-3xl'), h('span', { class: 'min-w-0 flex-1' }, h('span', { class: 'block truncate text-sm font-medium' }, a.name), h('span', { class: 'block text-xs opacity-70' }, humanSize(a.size))), icon('lock-alt', 'text-lg opacity-70'), icon('download', 'text-xl opacity-80'));
+}
 
 function findMsg(id) { return store.msgs.get(view.convId)?.items.find((m) => m.id === id); }
 
@@ -958,6 +994,7 @@ function buildComposer() {
     oninput: onInput, onkeydown: onKeydown, onpaste: onPaste,
   });
   el.bars = h('div', {});
+  el.e2eeNote = h('div', {});
   el.attachList = h('div', { class: 'flex flex-wrap gap-2 px-3 pt-2' });
   el.fileInput = h('input', { type: 'file', multiple: true, class: 'hidden', onchange: (e) => { addFiles([...e.target.files]); e.target.value = ''; }, tabindex: '-1', 'aria-hidden': 'true' });
   el.mention = h('div', { class: 'absolute bottom-full left-3 z-30 mb-2 hidden max-h-56 w-64 overflow-y-auto rounded-xl border border-slate-200 bg-white p-1 shadow-pop dark:border-neutral-700 dark:bg-neutral-800', role: 'listbox', 'aria-label': 'Erwähnung auswählen' });
@@ -965,7 +1002,7 @@ function buildComposer() {
   const tool = (ic, label, fn) => h('button', { class: 'btn-icon h-8 w-8 !rounded-lg text-[19px]', type: 'button', 'aria-label': label, title: label, onclick: fn }, icon(ic));
   el.voiceHost = h('div', { class: 'hidden' });
   el.composerWrap = h('div', { class: 'relative shrink-0 bg-slate-50 px-3 pb-3 pt-1 sm:px-8 dark:bg-neutral-950' },
-    el.mention, el.bars,
+    el.mention, el.bars, el.e2eeNote,
     h('div', { class: 'rounded-2xl bg-white shadow-soft ring-1 ring-slate-200 transition focus-within:ring-2 focus-within:ring-accent/60 dark:bg-neutral-800 dark:ring-neutral-700' },
       el.voiceHost,
       el.attachList,
@@ -984,6 +1021,19 @@ function buildComposer() {
         el.sendBtn)),
     el.fileInput);
 }
+
+async function renderE2eeNotice() {
+  const id = view.convId;
+  if (!id || !el.e2eeNote) return;
+  let n = null;
+  try { n = await conversationNotice(id); } catch { /* Hinweis ist optional */ }
+  if (view.convId !== id) return;
+  clear(el.e2eeNote);
+  const node = noticeNode(n);
+  if (node) el.e2eeNote.append(node);
+}
+store.on('e2ee-changed', () => { renderE2eeNotice(); });
+store.on('details', (id) => { if (id === view.convId) renderE2eeNotice(); });
 
 function autosize() {
   el.input.style.height = 'auto';
@@ -1169,8 +1219,8 @@ function addVoice(file, ms, convId) {
   const item = { key: uuid(), name: 'Sprachnachricht', size: file.size, voice: true, progress: 0, status: 'uploading', attachment: null, xhr: null, error: '' };
   list.push(item);
   renderAttachments();
-  api.upload(`/api/conversations/${convId}/uploads`, file, (p, xhr) => { if (xhr) item.xhr = xhr; item.progress = p; if (view.convId === convId) renderAttachments(); }, 'file', { voice: 1, duration_ms: ms })
-    .then((res) => { item.status = 'done'; item.attachment = res.attachment; item.progress = 1; })
+  uploadAttachment(convId, file, { voice: true, duration_ms: ms, onProgress: (p, xhr) => { if (xhr) item.xhr = xhr; item.progress = p; if (view.convId === convId) renderAttachments(); } })
+    .then((res) => { item.status = 'done'; item.attachment = res.attachment; item.entry = res.entry; item.progress = 1; })
     .catch((e) => { item.status = 'error'; item.error = e.message; toast(`Sprachnachricht fehlgeschlagen: ${e.message}`, 'error'); })
     .finally(() => {
       if (view.convId !== convId) return;
@@ -1197,11 +1247,11 @@ function addFiles(files) {
     const item = { key: uuid(), name: nm, size: file.size, progress: 0, status: 'uploading', attachment: null, xhr: null, error: '', preview: isImg ? URL.createObjectURL(file) : '' };
     list.push(item);
     const upFile = nm === file.name ? file : new File([file], nm, { type: file.type });
-    api.upload(`/api/conversations/${convId}/uploads`, upFile, (p, xhr) => {
+    uploadAttachment(convId, upFile, { onProgress: (p, xhr) => {
       if (xhr) item.xhr = xhr;
       item.progress = p;
       if (view.convId === convId) renderAttachments();
-    }).then((res) => { item.status = 'done'; item.attachment = res.attachment; item.progress = 1; })
+    } }).then((res) => { item.status = 'done'; item.attachment = res.attachment; item.entry = res.entry; item.progress = 1; })
       .catch((e) => { item.status = 'error'; item.error = e.message; if (e.message !== 'Upload abgebrochen.') toast(`Upload fehlgeschlagen: ${e.message}`, 'error'); })
       .finally(() => { if (view.convId === convId) renderAttachments(); });
   }
@@ -1244,6 +1294,7 @@ async function send() {
     reply_to: view.replyTo ? { id: view.replyTo.id, sender_name: view.replyTo.sender?.display_name || 'Unbekannt', text: view.replyTo.body.slice(0, 140), deleted: false } : null,
     reactions: [], attachments: ready.map((a) => a.attachment), mentions: [], status: null, read_count: 0, recipient_count: 0,
     _payload: { body: text, client_uid: null, reply_to_id: view.replyTo?.id || null, attachment_ids: ready.map((a) => a.attachment.id) },
+    _text: text, _entries: ready.map((a) => a.entry || null),
   };
   pending._payload.client_uid = pending.client_uid;
   const cache = store.cache(convId);
@@ -1266,13 +1317,24 @@ async function send() {
 async function transmit(p) {
   p._state = 'sending';
   try {
-    const res = await api.post(`/api/conversations/${p.conversation_id}/messages`, p._payload);
+    const { fields } = await sendFields(p.conversation_id, p._text, p._entries);
+    const res = await api.post(`/api/conversations/${p.conversation_id}/messages`, { ...p._payload, ...fields });
     const cache = store.msgs.get(p.conversation_id);
     if (cache) mergeMessage(cache, res.message);
     const c = store.conv(p.conversation_id);
     if (c) { c.last_read_message_id = Math.max(c.last_read_message_id, res.message.id); c.last_message_at = res.message.created_at; c.last_message = { text: res.message.body || (res.message.attachments?.[0]?.voice ? 'Sprachnachricht' : 'Anhang'), sender: store.me.display_name, sender_id: store.me.id, kind: 'text', deleted: false, at: res.message.created_at }; store.emit('conversations'); }
   } catch (e) {
-    if (e.status >= 400 && e.status < 500 && e.status !== 0 && e.status !== 429 && e.status !== 408) {
+    if (e.data?.e2ee_stale && !p._staleRetried) {
+      p._staleRetried = true;
+      await e2ee.refresh(p.conversation_id, true);
+      return transmit(p);
+    }
+    if (e.code === 'keychange') e2ee.onKeyChange?.(e.data.changes);
+    if (e.code && !e.status) {
+      // Verschlüsselung gerade nicht möglich: Nachricht bleibt als fehlgeschlagen stehen und kann erneut versucht werden
+      p._state = 'failed';
+      toast(e.message, 'warn', 6000);
+    } else if (e.status >= 400 && e.status < 500 && e.status !== 0 && e.status !== 429 && e.status !== 408) {
       // Dauerhafter Fehler (z. B. nicht mehr Mitglied): nicht erneut versuchen
       p._state = 'failed';
       p._fatal = true;
@@ -1308,7 +1370,8 @@ async function saveEdit(text) {
   if (!text && !m.attachments.length) { toast('Die Nachricht darf nicht leer sein. Lösche sie stattdessen.', 'warn'); return; }
   if (text === m.body) { cancelBars(); return; }
   try {
-    const res = await api.patch(`/api/messages/${m.id}`, { body: text });
+    const payload = m.e2ee ? await editFields(m.conversation_id, text, m._pa) : { body: text };
+    const res = await api.patch(`/api/messages/${m.id}`, payload);
     const cache = store.msgs.get(m.conversation_id);
     if (cache) mergeMessage(cache, res.message);
     view.editing = null;

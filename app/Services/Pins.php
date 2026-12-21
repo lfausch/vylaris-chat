@@ -39,7 +39,7 @@ final class Pins
     {
         $member = Chat::requireMember($conversationId, $userId);
         $rows = Database::all(
-            'SELECT p.message_id, p.created_at AS pinned_at, m.kind, m.body, m.created_at, u.display_name AS sender_name, pu.display_name AS pinned_by_name,
+            'SELECT p.message_id, p.created_at AS pinned_at, m.conversation_id, m.sender_id, m.e2ee_epoch, m.kind, m.body, m.created_at, u.display_name AS sender_name, pu.display_name AS pinned_by_name,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id) AS att,
                     (SELECT COUNT(*) FROM message_attachments a WHERE a.message_id = m.id AND a.is_voice = 1) AS voice
              FROM message_pins p
@@ -54,6 +54,7 @@ final class Pins
             'sender_name' => $r['sender_name'] ?? 'System',
             'pinned_by' => $r['pinned_by_name'],
             'preview' => Bookmarks::preview($r),
+            'enc' => E2ee::enc($r, 'preview'),
             'created_at' => iso($r['created_at']),
             'pinned_at' => iso($r['pinned_at']),
         ], $rows);

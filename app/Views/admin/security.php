@@ -27,6 +27,13 @@ $stat = static fn (string $l, string $v, string $cls = '') => '<div class="card 
   <form method="post" action="<?= e(url('admin/security/policy')) ?>" class="grid gap-4 sm:grid-cols-2">
     <?= Csrf::field() ?>
     <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="require_2fa_admins" value="1" <?= $s['require_2fa_admins'] === '1' ? 'checked' : '' ?> class="<?= $box ?>"><span><strong>Zwei-Faktor-Authentifizierung für Administratoren vorschreiben.</strong> Administratoren ohne 2FA werden nach der Anmeldung zur Einrichtung geleitet und können nichts anderes tun. <em>Richte zuerst dein eigenes 2FA ein</em> (Einstellungen &rarr; Sicherheit), damit du nicht in der Einrichtung festhängst.</span></label>
+    <div class="sm:col-span-2"><label class="label" for="e2ee-mode">Ende-zu-Ende-Verschlüsselung</label>
+      <select id="e2ee-mode" name="e2ee_mode" class="input">
+        <?php foreach (['optional' => 'Verfügbar: Nachrichten werden verschlüsselt, sobald die Person ihre Verschlüsselung eingerichtet hat (empfohlen für die Einführung)', 'required' => 'Erzwungen: Unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen abgelehnt', 'off' => 'Aus: Nur Verschlüsselung auf dem Transportweg und Ablage auf dem Server'] as $k => $label): ?>
+          <option value="<?= e($k) ?>" <?= ($s['e2ee_mode'] ?? 'optional') === $k ? 'selected' : '' ?>><?= e($label) ?></option>
+        <?php endforeach; ?>
+      </select>
+      <p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">Bei Ende-zu-Ende-Verschlüsselung kann auch die Administration keine Nachrichten und Dateien lesen. Link-Vorschauen, KI-Assistent und Videokonferenz-Chat sind ausgenommen und werden im Chat entsprechend gekennzeichnet.</p></div>
     <div><label class="label" for="pw-age">Passwort läuft ab nach … Tagen</label><input id="pw-age" name="password_max_age_days" type="number" min="0" max="1095" class="input" value="<?= (int) $s['password_max_age_days'] ?>"><p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">0 = nie. Nach Ablauf muss bei der nächsten Anmeldung ein neues Passwort gesetzt werden. (Aktuelle Empfehlungen z. B. von NIST raten von regelmässigem Wechsel ohne Anlass ab.)</p></div>
     <div class="grid grid-cols-2 gap-3"><div><label class="label" for="lk-n">Sperre nach … Fehlversuchen</label><input id="lk-n" name="lockout_attempts" type="number" min="3" max="20" class="input" value="<?= (int) $s['lockout_attempts'] ?>"></div>
       <div><label class="label" for="lk-m">… für Minuten</label><input id="lk-m" name="lockout_minutes" type="number" min="1" max="1440" class="input" value="<?= (int) $s['lockout_minutes'] ?>"></div></div>

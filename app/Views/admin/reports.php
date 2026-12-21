@@ -14,7 +14,7 @@
       <p class="mt-1 text-xs text-slate-500 dark:text-neutral-400"><?= e(local_dt($x['created_at'])) ?> · <?= $x['conv_type'] === 'group' ? 'Gruppe „' . e($x['conv_name']) . '“' : 'Einzelchat' ?></p>
       <p class="mt-3 text-sm"><span class="font-medium">Begründung:</span> <?= e($x['reason']) ?></p>
       <blockquote class="mt-3 whitespace-pre-wrap break-words rounded-xl border-l-4 border-accent bg-slate-50 px-4 py-3 text-sm dark:bg-neutral-800">
-        <?php if ($x['deleted_at'] !== null): ?><em class="text-slate-500">Die Nachricht wurde gelöscht.</em><?php else: ?><?= e($x['body']) ?><?php endif; ?>
+        <?php if ($x['deleted_at'] !== null): ?><em class="text-slate-500">Die Nachricht wurde gelöscht.</em><?php elseif ((int) $x['encrypted'] > 0): ?><em class="text-slate-500">Ende-zu-Ende-verschlüsselt: Der Inhalt ist für die Administration nicht einsehbar. Entscheide anhand der Begründung der meldenden Person.</em><?php else: ?><?= e($x['body']) ?><?php endif; ?>
       </blockquote>
       <?php if ($open): ?>
         <div class="mt-4 flex flex-wrap gap-2">

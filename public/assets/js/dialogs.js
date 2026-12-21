@@ -6,6 +6,8 @@ import { h, icon, clear, userAvatar, convAvatar, humanSize, relativeSeen, presen
 import { toast, modal, openPopover, closeMenu } from './ui.js';
 import { calendarFeedSection } from './collab.js';
 import { whenLabel } from './comfort.js';
+import { e2ee, forwardMessages } from './e2ee.js';
+import { securityPanel } from './e2ee-ui.js';
 import { pushAvailable, pushEnabledHere, enablePush, disablePush, pushHint } from './push.js';
 
 // ------------------------------------------------------------ Formular-Helfer
@@ -235,7 +237,8 @@ export function forwardDialog(input) {
     if (msgs.length * selected.size > 40) { err.show('Zu viele Nachrichten auf einmal. Wähle weniger Nachrichten oder Unterhaltungen.'); return; }
     busy(send, true, 'Wird gesendet …');
     try {
-      for (const x of msgs) await api.post(`/api/messages/${x.id}/forward`, { conversation_ids: [...selected] });
+      if (e2ee.ready) await forwardMessages(msgs, [...selected]);
+      else for (const x of msgs) await api.post(`/api/messages/${x.id}/forward`, { conversation_ids: [...selected] });
       toast(msgs.length > 1 ? `${msgs.length} Nachrichten weitergeleitet.` : (selected.size > 1 ? `An ${selected.size} Unterhaltungen weitergeleitet.` : 'Nachricht weitergeleitet.'), 'success', 2500);
       dlg.close();
       store.emit('forwarded');
@@ -252,6 +255,7 @@ export function reportDialog(m) {
     size: 'sm',
     body: [
       err.el,
+      m.e2ee ? h('p', { class: 'mb-3 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200' }, 'Diese Nachricht ist Ende-zu-Ende-verschlüsselt. Die Administration kann den Inhalt nicht sehen. Beschreibe deshalb in deiner Begründung, worum es geht.') : null,
       h('p', { class: 'mb-3 text-sm text-slate-600 dark:text-neutral-300' }, 'Die gemeldete Nachricht wird den Administratoren zur Prüfung vorgelegt. Sie sehen nur diese eine Nachricht, nicht die übrige Unterhaltung. Die Meldung wird protokolliert.'),
       field('Begründung', reason),
     ],
@@ -285,10 +289,10 @@ export function lightbox(a) {
   },
   h('div', { class: 'flex items-center gap-3 px-4 py-3 text-white' },
     h('div', { class: 'min-w-0 flex-1' }, h('p', { class: 'truncate text-sm font-medium' }, a.name), h('p', { class: 'text-xs opacity-70' }, humanSize(a.size))),
-    h('a', { class: 'btn-icon text-white hover:bg-white/15 hover:text-white', href: url(`files/${a.id}?download=1`), download: a.name, 'aria-label': 'Herunterladen', title: 'Herunterladen' }, icon('download', 'text-2xl')),
+    h('a', { class: 'btn-icon text-white hover:bg-white/15 hover:text-white', href: a._src || url(`files/${a.id}?download=1`), download: a.name, 'aria-label': 'Herunterladen', title: 'Herunterladen' }, icon('download', 'text-2xl')),
     closeBtn),
   h('div', { class: 'flex min-h-0 flex-1 items-center justify-center p-4', dataset: { backdrop: '1' } },
-    h('img', { src: url(`files/${a.id}`), alt: a.name, class: 'max-h-full max-w-full rounded-lg object-contain shadow-pop' })));
+    h('img', { src: a._src || (a.e2ee ? '' : url(`files/${a.id}`)), alt: a.name, class: 'max-h-full max-w-full rounded-lg object-contain shadow-pop' })));
   document.body.append(overlay);
   document.addEventListener('keydown', onKey, true);
   closeBtn.focus();
@@ -695,6 +699,7 @@ function describeAgent(ua = '') {
 }
 
 function securityTab(pane, dlg) {
+  securityPanel(pane);
   const err = errorBox();
   const cur = h('input', { type: 'password', class: 'input', autocomplete: 'current-password' });
   const next = h('input', { type: 'password', class: 'input', autocomplete: 'new-password', minlength: '10' });

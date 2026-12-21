@@ -31,6 +31,7 @@ export function meetingNode(m) {
         : `${timeOf(mt.started_at)} bis ${timeOf(mt.ended_at)}${mt.peak > 0 ? ` · bis zu ${mt.peak} Teilnehmende` : ''}`));
   const icn = h('div', { class: `flex h-14 w-14 shrink-0 items-center justify-center rounded-xl text-3xl ${mt.active ? 'bg-emerald-500/15 text-emerald-600' : 'bg-slate-200 text-slate-500 dark:bg-neutral-700'}`, 'aria-hidden': 'true' }, icon('video'));
   const wrap = h('div', { class: 'w-full min-w-[15rem]', 'data-meeting': mt.id }, h('div', { class: 'flex gap-3' }, icn, info));
+  wrap.append(h('p', { class: 'mt-2 flex items-center gap-1 text-[11px] opacity-70' }, icon('lock-open-alt', 'text-sm'), 'Der Meeting-Chat ist nicht Ende-zu-Ende-verschlüsselt.'));
   if (mt.active && meetsEnabled()) {
     wrap.append(h('div', { class: 'mt-3 flex flex-wrap gap-2' },
       h('button', { type: 'button', class: 'btn btn-primary', onclick: () => (inThis ? expand() : joinMeeting(mt.id, m.conversation_id)) }, icon('video', 'text-lg'), inThis ? 'Zum Meeting' : 'Beitreten'),
@@ -105,7 +106,7 @@ function open(meetingId, convId, link) {
   // Grosse, gut treffbare «Chat»-Taste links: ein Tipp und das Meeting läuft klein weiter, der Chat ist sofort bedienbar.
   const bar = h('div', { class: 'flex shrink-0 items-center gap-2 bg-neutral-900 px-2 py-2 text-white', style: { paddingTop: 'max(0.5rem, env(safe-area-inset-top))', paddingLeft: 'max(0.5rem, env(safe-area-inset-left))', paddingRight: 'max(0.5rem, env(safe-area-inset-right))' } },
     h('button', { type: 'button', class: 'inline-flex h-10 items-center gap-1 rounded-xl bg-white/10 px-3 text-sm font-medium hover:bg-white/20', 'aria-label': 'Zurück zum Chat, Meeting läuft weiter', title: 'Zurück zum Chat (Esc). Das Meeting läuft weiter.', onclick: minimize }, icon('chevron-left', 'text-xl'), 'Chat'),
-    h('span', { class: 'flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium' }, icon('video', 'text-lg text-emerald-400'), h('span', { class: 'truncate' }, 'Videomeeting'), h('span', { class: 'tabular-nums text-xs text-white/60', 'data-meet-time': '' }, '0:00')),
+    h('span', { class: 'flex min-w-0 flex-1 items-center gap-1.5 truncate text-sm font-medium' }, icon('video', 'text-lg text-emerald-400'), h('span', { class: 'truncate' }, 'Videomeeting'), h('span', { class: 'tabular-nums text-xs text-white/60', 'data-meet-time': '' }, '0:00'), h('span', { class: 'hidden shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-medium text-white/80 sm:inline', title: 'Video, Ton und Chat des Meetings laufen über den Konferenzdienst und sind nicht Ende-zu-Ende-verschlüsselt.' }, 'nicht Ende-zu-Ende-verschlüsselt')),
     h('button', { type: 'button', class: 'inline-flex h-10 items-center gap-1 rounded-xl bg-red-600 px-3 text-sm font-medium hover:bg-red-500', 'aria-label': 'Meeting verlassen', title: 'Verlassen', onclick: close }, icon('phone-off', 'text-lg'), h('span', { class: 'hidden sm:inline' }, 'Verlassen')));
   const body = h('div', { class: 'min-h-0 flex-1 overflow-hidden sm:rounded-b-2xl', style: { paddingBottom: 'env(safe-area-inset-bottom)' } }, frame);
   const root = h('div', { class: FULL, role: 'dialog', 'aria-label': 'Videomeeting', 'aria-modal': 'false' }, bar, body);
