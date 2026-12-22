@@ -8,11 +8,10 @@ use windows::core::{Interface, HSTRING};
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, IPersistFile, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
 use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::Win32::UI::Shell::{FOLDERID_Desktop, FOLDERID_Programs, IShellLinkW, SHGetKnownFolderPath, ShellLink, KF_FLAG_DEFAULT};
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+use winreg::enums::HKEY_CURRENT_USER;
 use winreg::RegKey;
 
 const APP: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/VylarisChat.exe"));
-const LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/WebView2Loader.dll"));
 const UNINSTALL_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\VylarisChat";
 const RUN_KEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -25,23 +24,6 @@ pub struct Options {
 
 pub fn app_running() -> bool {
     unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, &HSTRING::from(common::MUTEX_NAME)).is_ok() }
-}
-
-pub fn webview2_installed() -> bool {
-    const ID: &str = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
-    [
-        (HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\WOW6432Node\{ID}")),
-        (HKEY_LOCAL_MACHINE, format!(r"SOFTWARE\{ID}")),
-        (HKEY_CURRENT_USER, format!(r"Software\{ID}")),
-    ]
-    .iter()
-    .any(|(root, path)| {
-        RegKey::predef(*root)
-            .open_subkey(path)
-            .and_then(|k| k.get_value::<String, _>("pv"))
-            .map(|v| !v.is_empty() && v != "0.0.0.0")
-            .unwrap_or(false)
-    })
 }
 
 fn known_folder(id: &windows::core::GUID) -> io::Result<PathBuf> {
@@ -87,7 +69,8 @@ pub fn install(o: &Options) -> io::Result<()> {
     std::fs::create_dir_all(&dir)?;
     let exe = dir.join(common::APP_EXE);
     std::fs::write(&exe, APP)?;
-    std::fs::write(dir.join("WebView2Loader.dll"), LOADER)?;
+    // Reste der früheren Fenster-App entfernen.
+    let _ = std::fs::remove_file(dir.join("WebView2Loader.dll"));
     let uninstaller = dir.join("uninstall.exe");
     let me = std::env::current_exe()?;
     if me != uninstaller {
@@ -96,7 +79,7 @@ pub fn install(o: &Options) -> io::Result<()> {
 
     let [start, server_link, desk] = links()?;
     shortcut(&start, &exe, "")?;
-    shortcut(&server_link, &exe, "--server")?;
+    let _ = std::fs::remove_file(&server_link);
     if o.desktop_shortcut {
         shortcut(&desk, &exe, "")?;
     }
@@ -110,7 +93,7 @@ pub fn install(o: &Options) -> io::Result<()> {
     key.set_value("InstallLocation", &dir.display().to_string())?;
     key.set_value("UninstallString", &format!("\"{}\" --uninstall", uninstaller.display()))?;
     key.set_value("QuietUninstallString", &format!("\"{}\" --uninstall --silent", uninstaller.display()))?;
-    key.set_value("EstimatedSize", &(((APP.len() + LOADER.len()) / 1024) as u32))?;
+    key.set_value("EstimatedSize", &((APP.len() / 1024) as u32))?;
     key.set_value("NoModify", &1u32)?;
     key.set_value("NoRepair", &1u32)?;
 
@@ -141,7 +124,10 @@ pub fn uninstall(delete_data: bool) -> io::Result<()> {
     let _ = hkcu.delete_subkey_all(UNINSTALL_KEY);
     let dir = common::install_dir();
     let _ = std::fs::remove_file(dir.join(common::APP_EXE));
-    let _ = std::fs::remove_file(dir.join("WebView2Loader.dll"));
+    // Zwischendateien des Auto-Updates und Reste früherer Versionen.
+    for name in ["WebView2Loader.dll", "VylarisChat.old", "VylarisChat.new"] {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
     if delete_data {
         for d in [common::data_dir(), common::config_dir()] {
             if d.exists() {

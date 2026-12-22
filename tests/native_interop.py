@@ -48,6 +48,25 @@ try:
         chk('Nativ liest Web-Nachricht', f'true|' in out and t2 in out, out[-400:])
         chk('Nativ liest eigene Nachricht', t1 in out)
         chk('Vorschau entschlüsselt', f'preview|{t2}' in out, out[-200:])
+        # 3) Datei, Bearbeiten, Thread, gespeicherte Sitzung
+        content = f'Inhalt {RUN} streng geheim'
+        open('/tmp/interop.txt', 'w').write(content)
+        out = cli('anna', 'file', DIRECT, '/tmp/interop.txt')
+        chk('Nativ lädt Datei hoch', sql(f"select e2ee_epoch from messages where conversation_id={DIRECT} order by id desc limit 1") == '1', out)
+        out = cli('bob', 'get', DIRECT)
+        chk('Nativ lädt und entschlüsselt Datei', f'geheim.txt|{content}' in out, out[-300:])
+        try: b.wait_for_selector('#message-list >> text=geheim.txt', timeout=10000); chk('Web zeigt nativen Anhang', True)
+        except Exception as e: chk('Web zeigt nativen Anhang', False, str(e)[:100])
+        t3 = f'Bearbeitet {RUN}'
+        out = cli('anna', 'edit', DIRECT, t3)
+        try: b.wait_for_selector(f'#message-list >> text={t3}', timeout=10000); chk('Web liest nativ bearbeitete Nachricht', True)
+        except Exception as e: chk('Web liest nativ bearbeitete Nachricht', False, out[-300:])
+        chk('Anhang bleibt nach Bearbeiten lesbar', f'geheim.txt|{content}' in cli('bob', 'get', DIRECT))
+        t4 = f'Im Thread {RUN}'
+        out = cli('anna', 'thread', DIRECT, t4)
+        chk('Thread senden und lesen', f'thread|{t4}' in out, out[-300:])
+        out = cli('anna', 'resume', DIRECT)
+        chk('Gespeicherte Sitzung wird fortgesetzt', 'resume|' in out, out[-300:])
         br.close()
 finally:
     clean(); mode('off')

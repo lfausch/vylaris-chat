@@ -89,8 +89,8 @@ pub fn unwrap_conv_key(secret: &SecretKey, envelope: &str, cid: i64, epoch: i64,
     open(&key, &field(&env, "i")?, &info, &field(&env, "c")?)?.try_into().map_err(|_| "Ungültiger Schlüssel.".to_string())
 }
 
-pub fn encrypt_message(key: &Key, cid: i64, epoch: i64, sender: i64, text: &str) -> Res<String> {
-    let payload = json!({ "v": 1, "t": text, "s": sender, "a": [] }).to_string();
+pub fn encrypt_message(key: &Key, cid: i64, epoch: i64, sender: i64, text: &str, attachments: &[Value]) -> Res<String> {
+    let payload = json!({ "v": 1, "t": text, "s": sender, "a": attachments }).to_string();
     let iv = random::<12>();
     let mut out = iv.to_vec();
     out.extend(seal(key, &iv, &format!("vl1|{cid}|{epoch}|{sender}"), payload.as_bytes())?);
@@ -109,6 +109,43 @@ pub fn decrypt_message(key: &Key, cid: i64, epoch: i64, sender: i64, body: &str)
         return Err("Der Absender stimmt nicht.".into());
     }
     Ok(v)
+}
+
+/// Anhang verschlüsseln: liefert (IV + Chiffretext, Dateischlüssel).
+pub fn encrypt_file(cid: i64, data: &[u8]) -> Res<(Vec<u8>, String)> {
+    let key = random::<32>();
+    let iv = random::<12>();
+    let mut out = iv.to_vec();
+    out.extend(seal(&key, &iv, &format!("vl1f|{cid}"), data)?);
+    Ok((out, b64(&key)))
+}
+
+pub fn decrypt_file(cid: i64, key: &str, data: &[u8]) -> Res<Vec<u8>> {
+    let key: Key = unb64(key)?.try_into().map_err(|_| "Ungültiger Dateischlüssel.".to_string())?;
+    if data.len() < 29 {
+        return Err("Die Datei ist beschädigt.".into());
+    }
+    open(&key, &data[..12], &format!("vl1f|{cid}"), &data[12..])
+}
+
+/// Neues Schlüsselpaar: (öffentlicher Schlüssel, privater Schlüssel als PKCS#8).
+pub fn generate_keypair() -> Res<(String, Vec<u8>)> {
+    use p256::pkcs8::EncodePrivateKey;
+    let secret = SecretKey::random(&mut OsRng);
+    let public = b64(secret.public_key().to_encoded_point(false).as_bytes());
+    let der = secret.to_pkcs8_der().map_err(|_| "Schlüssel konnte nicht erzeugt werden.")?;
+    Ok((public, der.as_bytes().to_vec()))
+}
+
+/// Privaten Schlüssel mit der Passphrase umhüllen (Format wie in der Webversion).
+pub fn wrap_private(passphrase: &str, der: &[u8]) -> Res<String> {
+    let salt = random::<16>();
+    let iv = random::<12>();
+    let phrase: String = passphrase.nfkc().collect();
+    let mut key = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<Sha256>(phrase.as_bytes(), &salt, 600_000, &mut key);
+    let ct = seal(&key, &iv, "vl1|private", der)?;
+    Ok(json!({ "v": 1, "n": 600_000, "s": b64(&salt), "i": b64(&iv), "c": b64(&ct) }).to_string())
 }
 
 /// Sicherheitsnummer wie in der Webversion.
@@ -130,9 +167,14 @@ mod tests {
         let env = wrap_conv_key(&raw, &public, 5, 1, 7, 3).unwrap();
         assert_eq!(unwrap_conv_key(&me, &env, 5, 1, 7).unwrap(), raw);
         assert!(unwrap_conv_key(&me, &env, 6, 1, 7).is_err());
-        let ct = encrypt_message(&raw, 5, 1, 7, "Grüezi").unwrap();
+        let ct = encrypt_message(&raw, 5, 1, 7, "Grüezi", &[]).unwrap();
         assert_eq!(decrypt_message(&raw, 5, 1, 7, &ct).unwrap()["t"], "Grüezi");
         assert!(decrypt_message(&raw, 5, 1, 8, &ct).is_err());
+        let (blob, k) = encrypt_file(5, b"Datei").unwrap();
+        assert_eq!(decrypt_file(5, &k, &blob).unwrap(), b"Datei");
+        assert!(decrypt_file(6, &k, &blob).is_err());
+        let (_, der) = generate_keypair().unwrap();
+        assert_eq!(unlock_private("Passphrase-123", &wrap_private("Passphrase-123", &der).unwrap()).unwrap(), der);
         assert!(secret_from_pkcs8(me.to_pkcs8_der().unwrap().as_bytes()).is_ok());
     }
 }

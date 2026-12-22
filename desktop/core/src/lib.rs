@@ -1,3 +1,5 @@
-//! Kern des nativen Clients: Anmeldung, Schnittstelle und Ende-zu-Ende-Verschlüsselung.
+//! Kern des nativen Clients.
 pub mod client;
 pub mod crypto;
+pub mod update;
+pub mod vault;

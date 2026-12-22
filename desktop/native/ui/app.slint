@@ -3,7 +3,9 @@ import "../../assets/boxicons.ttf";
 import "../../assets/DejaVuSans.ttf";
 
 export struct Conv { id: int, name: string, preview: string, unread: int, initial: string }
-export struct Msg { sender: string, text: string, time: string, own: bool, system: bool, encrypted: bool }
+export struct Msg { id: int, sender: string, text: string, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string }
+export struct Action { id: string, label: string }
+export struct Item { id: string, label: string, sub: string }
 
 global C {
     out property <color> accent: #2f6fed;
@@ -69,9 +71,37 @@ export component AppWindow inherits Window {
     in property <string> current-name;
     in property <bool> locked;
     in property <string> version;
+    in property <string> update-note;
+    in property <string> context;
+    in property <bool> has-older;
+    in property <int> selected;
+    in property <[Action]> actions;
+    in property <bool> sheet-open;
+    in property <string> sheet-title;
+    in property <string> sheet-text;
+    in property <[Item]> sheet-items;
+    in property <string> sheet-ok;
+    in property <int> sheet-fields;
+    in property <string> label1;
+    in property <string> label2;
+    in property <string> label3;
+    in property <bool> secret;
+    in-out property <string> field1;
+    in-out property <string> field2;
+    in-out property <string> field3;
+    callback menu();
+    callback chat-menu();
+    callback attach();
+    callback older();
+    callback select-message(int);
+    callback action(string);
+    callback item(string);
+    callback submit();
+    callback close-sheet();
+    callback cancel-context();
+    callback restart();
     in-out property <string> server;
     in-out property <string> draft;
-    property <bool> about;
     property <string> email;
     property <string> password;
     property <string> code;
@@ -124,15 +154,18 @@ export component AppWindow inherits Window {
                     Text { text: "Chats"; font-size: 20px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; }
                     Rectangle {
                         width: 34px; height: 34px; border-radius: 8px;
-                        background: about-ta.has-hover ? C.bg : transparent;
-                        Icon { text: "\u{eb21}"; color: C.muted; }
-                        about-ta := TouchArea { mouse-cursor: pointer; clicked => { root.about = true; } }
+                        background: menu-ta.has-hover ? C.bg : transparent;
+                        Icon { text: "\u{eab4}"; color: C.muted; }
+                        menu-ta := TouchArea { mouse-cursor: pointer; clicked => { root.menu(); } }
                     }
-                    Rectangle {
-                        width: 34px; height: 34px; border-radius: 8px;
-                        background: out-ta.has-hover ? C.bg : transparent;
-                        Icon { text: "\u{eb4f}"; color: C.muted; }
-                        out-ta := TouchArea { mouse-cursor: pointer; clicked => { root.logout(); } }
+                }
+                if root.update-note != "": Rectangle {
+                    height: 56px;
+                    background: #2f6fed1f;
+                    HorizontalLayout {
+                        padding: 9px; spacing: 8px;
+                        Text { text: root.update-note; color: C.ink; font-size: 12px; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                        Btn { text: "Neu starten"; clicked => { root.restart(); } }
                     }
                 }
                 ScrollView {
@@ -181,15 +214,18 @@ export component AppWindow inherits Window {
                     spacing: 10px;
                     Text { text: root.current == 0 ? "Wähle links einen Chat" : root.current-name; font-size: 17px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     if root.locked: Btn { text: "Entsperren"; primary: false; clicked => { root.open-unlock(); } }
+                    if root.current != 0: Btn { text: "Optionen"; primary: false; clicked => { root.chat-menu(); } }
                 }
             }
             scroll := ScrollView {
                 vertical-stretch: 1;
                 changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
+                changed visible-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
                 VerticalLayout {
                     alignment: start;
                     padding: 16px;
                     spacing: 8px;
+                    if root.has-older: HorizontalLayout { alignment: center; Btn { text: "Ältere Nachrichten laden"; primary: false; clicked => { root.older(); } } }
                     for m in root.messages: HorizontalLayout {
                         alignment: m.system ? center : m.own ? end : start;
                         if m.system: Text { text: m.text; color: C.muted; font-size: 12px; }
@@ -198,6 +234,9 @@ export component AppWindow inherits Window {
                             height: bubble.preferred-height;
                             border-radius: 14px;
                             background: m.own ? #dbe7fd : white;
+                            border-width: root.selected == m.id ? 2px : 0px;
+                            border-color: C.accent;
+                            TouchArea { clicked => { root.select-message(m.id); } }
                             probe := Text { text: m.text; visible: false; }
                             bubble := VerticalLayout {
                                 padding: 10px;
@@ -205,7 +244,9 @@ export component AppWindow inherits Window {
                                 padding-right: 14px;
                                 spacing: 3px;
                                 if !m.own: Text { text: m.sender; color: C.accent; font-size: 12px; }
+                                if m.quote != "": Text { text: m.quote; color: C.muted; font-size: 12px; overflow: elide; }
                                 Text { text: m.text; color: C.ink; wrap: word-wrap; }
+                                if m.extra != "": Text { text: m.extra; color: C.muted; font-size: 12px; wrap: word-wrap; }
                                 HorizontalLayout {
                                     alignment: end;
                                     spacing: 4px;
@@ -218,12 +259,25 @@ export component AppWindow inherits Window {
                 }
             }
             if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; horizontal-alignment: center; }
+            if root.selected != 0: ScrollView {
+                height: 52px;
+                HorizontalLayout {
+                    alignment: start; padding: 6px; spacing: 6px;
+                    for a in root.actions: Btn { text: a.label; primary: false; clicked => { root.action(a.id); } }
+                }
+            }
+            if root.context != "": HorizontalLayout {
+                padding-left: 16px; padding-right: 16px; spacing: 8px;
+                Text { text: root.context; color: C.accent; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                Btn { text: "Abbrechen"; primary: false; clicked => { root.cancel-context(); } }
+            }
             Rectangle {
                 height: 64px;
                 background: white;
                 HorizontalLayout {
                     padding: 12px;
                     spacing: 10px;
+                    Btn { text: "Datei"; primary: false; enabled: root.current != 0 && !root.busy; clicked => { root.attach(); } }
                     LineEdit {
                         placeholder-text: "Nachricht schreiben";
                         enabled: root.current != 0;
@@ -236,14 +290,37 @@ export component AppWindow inherits Window {
         }
     }
 
-    if about: Rectangle {
+    if root.sheet-open: Rectangle {
         background: #10182866;
-        TouchArea { clicked => { root.about = false; } }
+        TouchArea { }
         Card {
-            Text { text: "VylarisChat " + root.version; font-size: 20px; color: C.ink; }
-            Text { text: "Native Vorschau. powered by VylarisChat"; color: C.muted; wrap: word-wrap; }
-            AboutSlint { }
-            Btn { text: "Schliessen"; clicked => { root.about = false; } }
+            height: min(self.preferred-height, root.height - 40px);
+            Text { text: root.sheet-title; font-size: 20px; color: C.ink; wrap: word-wrap; }
+            if root.sheet-text != "": Text { text: root.sheet-text; color: C.muted; wrap: word-wrap; }
+            if root.sheet-items.length > 0: ScrollView {
+                height: min(root.sheet-items.length * 46px, root.height - 300px);
+                VerticalLayout {
+                    alignment: start;
+                    for it in root.sheet-items: Rectangle {
+                        height: 46px;
+                        border-radius: 8px;
+                        background: ita.has-hover ? C.bg : transparent;
+                        ita := TouchArea { mouse-cursor: pointer; clicked => { root.item(it.id); } }
+                        VerticalLayout {
+                            padding-left: 10px; padding-right: 10px; alignment: center;
+                            Text { text: it.label; color: C.ink; overflow: elide; }
+                            if it.sub != "": Text { text: it.sub; color: C.muted; font-size: 12px; overflow: elide; }
+                        }
+                    }
+                }
+            }
+            if root.sheet-fields > 0: LineEdit { placeholder-text: root.label1; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field1; accepted => { root.submit(); } }
+            if root.sheet-fields > 1: LineEdit { placeholder-text: root.label2; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field2; accepted => { root.submit(); } }
+            if root.sheet-fields > 2: LineEdit { placeholder-text: root.label3; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field3; accepted => { root.submit(); } }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
+            if root.sheet-ok != "": Btn { text: root.sheet-ok; enabled: !root.busy; clicked => { root.submit(); } }
+            if root.sheet-title == "Über VylarisChat": AboutSlint { }
+            Btn { text: "Schliessen"; primary: false; clicked => { root.close-sheet(); } }
         }
     }
 }

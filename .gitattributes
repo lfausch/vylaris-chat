@@ -1,0 +1,2 @@
+# Nicht in das Quellarchiv (damit lädt auch der Web-Updater keine Desktop-Programme)
+/desktop export-ignore

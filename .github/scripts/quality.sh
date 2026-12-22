@@ -15,6 +15,16 @@ first="$(grep -m1 -E '^## [0-9]' docs/CHANGELOG.md | awk '{print $2}')"
 [ "$first" = "$v" ] || die "Der neueste Changelog-Eintrag ($first) entspricht nicht VERSION ($v)."
 if [ -f composer.json ]; then php -r 'json_decode(file_get_contents("composer.json"), false, 512, JSON_THROW_ON_ERROR);'; fi
 
+echo "== Desktop-Programme"
+# Die Programme werden nicht hier gebaut, sondern mit desktop/build.sh erzeugt und eingecheckt.
+r=desktop/release
+for f in VylarisChat-Setup.exe VylarisChat-windows-x86_64.exe VylarisChat-linux-x86_64 SHA256SUMS VERSION SOURCE; do
+  [ -s "$r/$f" ] || die "$r/$f fehlt. Bitte desktop/build.sh ausführen und desktop/release/ committen."
+done
+[ "$(tr -d '[:space:]vV' < "$r/VERSION")" = "$v" ] || die "Die Programme in $r gehören nicht zu Version $v. Bitte desktop/build.sh ausführen."
+(cd "$r" && sha256sum --quiet -c SHA256SUMS) || die "Die Prüfsummen in $r/SHA256SUMS stimmen nicht."
+[ "$(cat "$r/SOURCE")" = "$(desktop/source-hash.sh)" ] || die "Die Programme in $r sind älter als der Quellcode. Bitte desktop/build.sh ausführen."
+
 echo "== Workflow-YAML"
 python3 - <<'PY'
 import glob, sys

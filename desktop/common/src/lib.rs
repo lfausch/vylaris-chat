@@ -51,9 +51,18 @@ fn env_dir(var: &str) -> PathBuf {
     std::env::var_os(var).map(PathBuf::from).unwrap_or_else(std::env::temp_dir)
 }
 
-/// Einstellungen (Serveradresse).
+/// Einstellungen (Serveradresse, Sitzung, Geräteschlüssel).
 pub fn config_dir() -> PathBuf {
-    env_dir("APPDATA").join(APP_NAME)
+    if cfg!(windows) {
+        return env_dir("APPDATA").join(APP_NAME);
+    }
+    // Linux: nie in ein gemeinsam genutztes Verzeichnis wie /tmp ausweichen.
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(|| PathBuf::from(".config"))
+        .join(APP_NAME)
 }
 
 pub fn server_file() -> PathBuf {

@@ -57,6 +57,12 @@ Die Version steht in der Datei `VERSION` (Format `vX.Y.Z`, SemVer) und im neuest
 
 Die In-App-Aktualisierung (`Updater`) kennt zwei Kanäle (Administration > Update): **Stable** liest `releases/latest` (Pre-Releases zählt GitHub dort nie mit), **Beta** nimmt die höchste Version aus Stable-Releases und Pre-Releases.
 
+## Desktop-Programme
+
+Jedes Release enthält als Assets `VylarisChat-Setup.exe`, `VylarisChat-windows-x86_64.exe`, `VylarisChat-linux-x86_64` und `SHA256SUMS`. GitHub Actions baut sie **nicht**: Sie werden vor dem Release mit `desktop/build.sh` erzeugt und als `desktop/release/` eingecheckt. `quality.sh` bricht ab, wenn sie fehlen, nicht zu `VERSION` passen oder älter als der Quellcode sind; `publish.sh` hängt sie unverändert an. Weil Stable denselben Commit wie Beta übernimmt, erhalten beide Kanäle identische Dateien. Die Programme holen sich ihre Updates aus diesen Releases.
+
+`/desktop` ist in `.gitattributes` als `export-ignore` markiert und damit weder im Quellarchiv noch im Web-Update enthalten. Jeder neue Stand der Programme vergrössert die Git-Historie um rund die Grösse von `desktop/release/`.
+
 ## Release-Notizen
 
 Jede Notiz enthält eine Tabelle mit Version, Release-Typ, Quellbranch, Zielbranch, Quellcommit und Tag, den Changelog-Abschnitt der Version und die Commits seit dem letzten passenden Release (bei Beta: seit dem letzten Beta derselben Version bzw. der letzten Stable-Version; sonst seit der letzten Stable-Version). Gruppiert wird nach Commit-Anfang: `feat:`/`neu` → Neue Funktionen, `fix:`/`bug` → Fehlerbehebungen, `breaking`/`!:` → Breaking Changes, alles andere → Verbesserungen. Der Beta-Bypass trägt oben einen deutlichen Hinweis samt Begründung.

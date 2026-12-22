@@ -33,7 +33,6 @@ struct Setup {
     delete_data: bool,
     server: String,
     error: String,
-    webview_ok: bool,
     result: Option<Receiver<Result<(), String>>>,
 }
 
@@ -69,7 +68,6 @@ pub fn run() {
         delete_data: false,
         server: if server_arg.is_empty() { common::load_server().unwrap_or_default() } else { server_arg.to_string() },
         error: String::new(),
-        webview_ok: setup::webview2_installed(),
         result: None,
     };
     let mut viewport = egui::ViewportBuilder::default()
@@ -223,10 +221,6 @@ impl Setup {
                 ui.add_space(6.0);
                 ui.checkbox(&mut self.desktop, "Verknüpfung auf dem Desktop erstellen");
                 ui.checkbox(&mut self.autostart, "Beim Anmelden an Windows starten");
-                if !self.webview_ok {
-                    ui.label(RichText::new("Die Microsoft-Edge-WebView2-Laufzeit fehlt. Die App braucht sie zum Starten.").size(13.0).color(DANGER));
-                    ui.hyperlink_to(RichText::new("WebView2 bei Microsoft herunterladen").color(ACCENT).underline(), "https://developer.microsoft.com/microsoft-edge/webview2/");
-                }
             }
             Step::Working => {
                 heading(ui, if self.uninstall { "Wird entfernt" } else { "Wird installiert" });
