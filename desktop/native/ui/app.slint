@@ -1,4 +1,4 @@
-import { LineEdit, ScrollView, AboutSlint, CheckBox, ComboBox, TextEdit, Palette } from "std-widgets.slint";
+import { LineEdit, ScrollView, AboutSlint, ComboBox, TextEdit, Palette } from "std-widgets.slint";
 import "../../assets/boxicons.ttf";
 import "../../assets/DejaVuSans.ttf";
 import "../../assets/DejaVuSans-Bold.ttf";
@@ -7,7 +7,7 @@ export struct Conv { id: int, name: string, preview: string, unread: int, initia
 export struct Msg { id: int, sender: string, text: string, rich: styled-text, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string, picture: image, has-picture: bool, voice: string, link: string, link-url: string }
 export struct Action { id: string, label: string }
 export struct Item { id: string, label: string, sub: string }
-export struct Block { kind: string, label: string, value: string, checked: bool, secret: bool, danger: bool, options: [string], selected: int, picture: image }
+export struct Block { kind: string, label: string, sub: string, glyph: string, top: bool, bottom: bool, value: string, checked: bool, secret: bool, danger: bool, options: [string], selected: int, picture: image }
 
 export global C {
     in-out property <bool> dark;
@@ -47,16 +47,60 @@ component Btn inherits Rectangle {
     in property <string> text;
     in property <bool> primary: true;
     in property <bool> enabled: true;
+    in property <string> glyph;
     callback clicked;
     min-height: 38px;
-    min-width: label.preferred-width + 32px;
+    min-width: content.preferred-width + 32px;
     border-radius: 10px;
     border-width: root.primary ? 0px : 1px;
     border-color: C.line;
     opacity: root.enabled ? 1 : 0.5;
     background: root.primary ? (ta.has-hover ? C.accent.brighter(10%) : C.accent) : (ta.has-hover ? C.bg : C.panel);
-    label := Text { text: root.text; color: root.primary ? white : C.ink; vertical-alignment: center; horizontal-alignment: center; }
+    content := HorizontalLayout {
+        alignment: center;
+        spacing: 7px;
+        if root.glyph != "": Icon { text: root.glyph; font-size: 17px; color: root.primary ? white : C.accent; }
+        Text { text: root.text; color: root.primary ? white : C.ink; vertical-alignment: center; }
+    }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Schalter wie in Messengern; die Kugel gleitet beim Umschalten.
+component Toggle inherits Rectangle {
+    in property <bool> checked;
+    width: 42px;
+    height: 24px;
+    border-radius: 12px;
+    background: root.checked ? C.accent : (C.dark ? #475063 : #cbd5e1);
+    Rectangle {
+        y: 3px;
+        x: root.checked ? 21px : 3px;
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: white;
+        animate x { duration: 150ms; easing: ease-out; }
+    }
+}
+
+component Tick inherits Rectangle {
+    in property <bool> checked;
+    width: 22px;
+    height: 22px;
+    border-radius: 11px;
+    border-width: root.checked ? 0px : 2px;
+    border-color: C.dark ? #475063 : #cbd5e1;
+    background: root.checked ? C.accent : transparent;
+    if root.checked: Icon { text: "\u{ea41}"; font-size: 16px; color: white; }
+}
+
+component Badge inherits Rectangle {
+    in property <string> glyph;
+    width: 38px;
+    height: 38px;
+    border-radius: 12px;
+    background: C.accent.with-alpha(0.14);
+    Icon { text: root.glyph; color: C.accent; }
 }
 
 component LinkText inherits Text {
@@ -449,43 +493,98 @@ export component AppWindow inherits Window {
                         alignment: center;
                         VerticalLayout {
                             width: min(680px, root.width - 56px);
-                            spacing: 8px;
+                            spacing: 0px;
                             alignment: start;
+                            // Jede Überschrift beginnt eine neue Karte.
                             for b[i] in root.blocks: VerticalLayout {
-                                if b.kind == "heading": Text { text: b.label; font-size: 17px; color: C.ink; wrap: word-wrap; }
-                                if b.kind == "text": Text { text: b.label; color: C.ink; wrap: word-wrap; }
-                                if b.kind == "code": TextInput { text: b.label; color: C.ink; read-only: true; wrap: word-wrap; single-line: false; }
-                                if b.kind == "link": HorizontalLayout { alignment: start; Btn { text: b.label; primary: false; clicked => { root.block-pressed(i); } } }
-                                if b.kind == "button": HorizontalLayout {
-                                    alignment: start;
-                                    Btn { text: b.label; primary: !b.danger; enabled: !root.busy; clicked => { root.block-pressed(i); } }
+                                if b.top && i > 0: Rectangle { height: 14px; }
+                                Rectangle {
+                                    background: C.panel;
+                                    border-top-left-radius: b.top ? 16px : 0px;
+                                    border-top-right-radius: b.top ? 16px : 0px;
+                                    border-bottom-left-radius: b.bottom ? 16px : 0px;
+                                    border-bottom-right-radius: b.bottom ? 16px : 0px;
+                                    VerticalLayout {
+                                        padding-left: 14px;
+                                        padding-right: 14px;
+                                        padding-top: b.top ? 14px : 5px;
+                                        padding-bottom: b.bottom ? 14px : 5px;
+                                        if b.kind == "heading": HorizontalLayout {
+                                            spacing: 12px;
+                                            padding-bottom: 4px;
+                                            Badge { glyph: b.glyph; }
+                                            Text { text: b.label; font-size: 16px; font-weight: 700; color: C.ink; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                                        }
+                                        if b.kind == "text": Text { text: b.label; color: b.sub == "hint" ? C.muted : C.ink; font-size: b.sub == "hint" ? 12px : 13px; wrap: word-wrap; }
+                                        if b.kind == "stat": HorizontalLayout {
+                                            spacing: 12px;
+                                            padding: 4px;
+                                            Badge { glyph: b.glyph; }
+                                            Text { text: b.label; color: C.ink; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                                            Text { text: b.value; color: C.ink; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                                        }
+                                        if b.kind == "code": TextInput { text: b.label; color: C.ink; read-only: true; wrap: word-wrap; single-line: false; }
+                                        if b.kind == "link": Rectangle {
+                                            border-radius: 12px;
+                                            background: pick.has-hover ? C.bg : transparent;
+                                            pick := TouchArea { mouse-cursor: pointer; clicked => { root.block-pressed(i); } }
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding: 4px;
+                                                Badge { glyph: b.glyph; }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    Text { text: b.label; color: C.ink; wrap: word-wrap; }
+                                                    if b.sub != "": Text { text: b.sub; color: C.muted; font-size: 12px; wrap: word-wrap; }
+                                                }
+                                                Icon { text: "\u{ea50}"; color: C.muted; }
+                                            }
+                                        }
+                                        if b.kind == "button": HorizontalLayout {
+                                            alignment: start;
+                                            Btn { text: b.label; glyph: b.glyph; primary: !b.danger; enabled: !root.busy; clicked => { root.block-pressed(i); } }
+                                        }
+                                        if b.kind == "field" || b.kind == "area" || b.kind == "select": VerticalLayout {
+                                            spacing: 4px;
+                                            HorizontalLayout {
+                                                spacing: 6px;
+                                                Icon { text: b.glyph; font-size: 15px; color: C.accent; width: 18px; }
+                                                Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
+                                            }
+                                            if b.kind == "field": LineEdit { text: b.value; input-type: b.secret ? InputType.password : InputType.text; edited(t) => { root.block-changed(i, t); } }
+                                            if b.kind == "area": TextEdit { height: 110px; text: b.value; wrap: word-wrap; edited(t) => { root.block-changed(i, t); } }
+                                            if b.kind == "select": ComboBox { model: b.options; current-index: b.selected; selected => { root.block-changed(i, self.current-index); } }
+                                        }
+                                        if b.kind == "check" || b.kind == "tick": Rectangle {
+                                            border-radius: 12px;
+                                            background: flip.has-hover ? C.bg : transparent;
+                                            flip := TouchArea { mouse-cursor: pointer; clicked => { root.block-changed(i, b.checked ? "0" : "1"); } }
+                                            HorizontalLayout {
+                                                spacing: 12px;
+                                                padding: 4px;
+                                                Badge { glyph: b.glyph; }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    horizontal-stretch: 1;
+                                                    Text { text: b.label; color: C.ink; wrap: word-wrap; }
+                                                    if b.sub != "": Text { text: b.sub; color: C.muted; font-size: 12px; wrap: word-wrap; }
+                                                }
+                                                VerticalLayout {
+                                                    alignment: center;
+                                                    if b.kind == "check": Toggle { checked: b.checked; }
+                                                    if b.kind == "tick": Tick { checked: b.checked; }
+                                                }
+                                            }
+                                        }
+                                        if b.kind == "file": HorizontalLayout {
+                                            spacing: 8px;
+                                            Btn { text: "Datei wählen"; glyph: b.glyph; primary: false; clicked => { root.block-pressed(i); } }
+                                            Text { text: b.value == "" ? b.label : b.value; color: C.muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        }
+                                        if b.kind == "qr": HorizontalLayout { alignment: center; Image { source: b.picture; width: 240px; height: 240px; } }
+                                    }
                                 }
-                                if b.kind == "field": VerticalLayout {
-                                    spacing: 3px;
-                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
-                                    LineEdit { text: b.value; input-type: b.secret ? InputType.password : InputType.text; edited(t) => { root.block-changed(i, t); } }
-                                }
-                                if b.kind == "area": VerticalLayout {
-                                    spacing: 3px;
-                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
-                                    TextEdit { height: 110px; text: b.value; wrap: word-wrap; edited(t) => { root.block-changed(i, t); } }
-                                }
-                                if b.kind == "check": HorizontalLayout {
-                                    spacing: 8px;
-                                    CheckBox { checked: b.checked; toggled => { root.block-changed(i, self.checked ? "1" : "0"); } }
-                                    Text { text: b.label; color: C.ink; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
-                                }
-                                if b.kind == "select": VerticalLayout {
-                                    spacing: 3px;
-                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
-                                    ComboBox { model: b.options; current-index: b.selected; selected => { root.block-changed(i, self.current-index); } }
-                                }
-                                if b.kind == "file": HorizontalLayout {
-                                    spacing: 8px;
-                                    Btn { text: "Datei wählen"; primary: false; clicked => { root.block-pressed(i); } }
-                                    Text { text: b.value == "" ? b.label : b.value; color: C.muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                                }
-                                if b.kind == "qr": HorizontalLayout { alignment: center; Image { source: b.picture; width: 240px; height: 240px; } }
                             }
                         }
                     }

@@ -18,12 +18,18 @@ pub enum Kind {
     Area,
     File,
     Qr,
+    /// Kennzahl: Beschriftung und Wert.
+    Stat,
 }
 
 #[derive(Clone, Debug, Default)]
 pub struct Block {
     pub kind: Kind,
     pub label: String,
+    /// Erklärung unter der Beschriftung (Schalterzeilen).
+    pub sub: String,
+    /// Name eines Boxicons-Symbols ohne «bx-».
+    pub icon: String,
     pub value: String,
     pub checked: bool,
     pub secret: bool,
@@ -160,9 +166,15 @@ fn interactive(e: ElementRef) -> bool {
     e.select(&sel("form,input,select,textarea,button,a,h1,h2,h3,h4,summary,legend,p,li,tr,ul,ol,table,section,label,canvas")).next().is_some()
 }
 
+/// Erstes Boxicons-Symbol innerhalb des Elements.
+fn icon_of(e: ElementRef) -> String {
+    e.select(&sel("i.bx")).find_map(|i| i.value().classes().find_map(|c| c.strip_prefix("bx-").map(str::to_string))).unwrap_or_default()
+}
+
 struct Parser {
     page: Page,
     labels: HashMap<String, String>,
+    icons: HashMap<String, String>,
     form: Option<usize>,
 }
 
@@ -184,6 +196,31 @@ impl Parser {
             parent = p.parent();
         }
         v.attr("aria-label").or(v.attr("placeholder")).or(v.attr("name")).unwrap_or("").to_string()
+    }
+
+    /// Symbol und Erklärung eines Feldes aus seiner Beschriftung.
+    fn field_extras(&self, e: ElementRef) -> (String, String) {
+        let mut icon = e.value().attr("id").and_then(|id| self.icons.get(id)).cloned().unwrap_or_default();
+        let mut sub = String::new();
+        let mut parent = e.parent();
+        for _ in 0..3 {
+            let Some(p) = parent.and_then(ElementRef::wrap) else { break };
+            if p.value().name() == "label" {
+                if icon.is_empty() {
+                    icon = icon_of(p);
+                }
+                sub = p.select(&sel("span.block.text-xs")).next().map(text_of).unwrap_or_default();
+                break;
+            }
+            if let Some(label) = p.select(&sel("span.label, label.label")).next() {
+                if icon.is_empty() {
+                    icon = icon_of(label);
+                }
+                break;
+            }
+            parent = p.parent();
+        }
+        (icon, sub)
     }
 
     fn form_of(&self, e: ElementRef) -> Option<usize> {
@@ -278,6 +315,14 @@ impl Parser {
             }
             _ => return,
         }
+        if b.kind == Kind::Button {
+            b.icon = icon_of(e);
+        } else {
+            (b.icon, b.sub) = self.field_extras(e);
+            if !b.sub.is_empty() {
+                b.label = b.label.strip_suffix(b.sub.as_str()).unwrap_or(&b.label).trim().to_string();
+            }
+        }
         self.page.blocks.push(b);
     }
 
@@ -286,11 +331,20 @@ impl Parser {
             return;
         }
         let v = e.value();
+        if v.attr("data-stat").is_some() {
+            let parts: Vec<String> = e.select(&sel("p")).map(text_of).collect();
+            let [label, value] = [0, 1].map(|i| parts.get(i).cloned().unwrap_or_default());
+            self.page.blocks.push(Block { kind: Kind::Stat, label, value, icon: icon_of(e), ..Block::default() });
+            return;
+        }
         match v.name() {
             "h1" | "h2" | "h3" | "h4" | "summary" | "legend" => {
                 let t = text_of(e);
                 if !t.is_empty() {
                     self.page.heading(t);
+                    if let Some(b) = self.page.blocks.last_mut() {
+                        b.icon = icon_of(e);
+                    }
                 }
             }
             "input" | "select" | "textarea" | "button" => self.control(e),
@@ -311,6 +365,9 @@ impl Parser {
                 }
                 if !label.is_empty() && !href.is_empty() && !href.starts_with('#') {
                     self.page.link(label, format!("go:{href}"));
+                    if let Some(b) = self.page.blocks.last_mut() {
+                        b.icon = icon_of(e);
+                    }
                 }
             }
             "label" => {
@@ -344,21 +401,34 @@ impl Parser {
             }
             "thead" => {}
             _ if !interactive(e) => {
+                let before = self.page.blocks.len();
                 let t = text_of(e);
                 self.page.text(t);
+                self.hint(e, before);
             }
             "p" | "li" => {
                 let has_control = e.select(&sel("form,input,select,textarea,button")).next().is_some();
                 if has_control {
                     self.children(e);
                 } else {
+                    let before = self.page.blocks.len();
                     self.page.text(text_of(e));
+                    self.hint(e, before);
                     for a in e.select(&sel("a")) {
                         self.element(a);
                     }
                 }
             }
             _ => self.children(e),
+        }
+    }
+
+    /// Kleingedrucktes unter Feldern bleibt auch in der App zurückhaltend.
+    fn hint(&mut self, e: ElementRef, at: usize) {
+        if e.value().classes().any(|c| c == "text-xs") {
+            if let Some(b) = self.page.blocks.get_mut(at) {
+                b.sub = "hint".into();
+            }
         }
     }
 
@@ -394,7 +464,8 @@ pub fn parse(html: &str) -> Page {
     for l in doc.select(&sel("label[for]")) {
         labels.insert(l.value().attr("for").unwrap().to_string(), text_of(l));
     }
-    let mut parser = Parser { page: Page::default(), labels, form: None };
+    let icons = doc.select(&sel("label[for]")).map(|l| (l.value().attr("for").unwrap().to_string(), icon_of(l))).collect();
+    let mut parser = Parser { page: Page::default(), labels, icons, form: None };
     parser.page.title = doc.select(&sel("title")).next().map(|t| squash(&t.text().collect::<String>())).unwrap_or_default();
     let root = doc.select(&sel("main")).next().or_else(|| doc.select(&sel("body")).next());
     if let Some(root) = root {
@@ -421,5 +492,13 @@ mod tests {
         assert_eq!(s.fields.iter().map(|f| f.1.as_str()).collect::<Vec<_>>(), ["Alt", "1", "b"]);
         assert!(p.blocks.iter().any(|b| b.label == "Anna"));
         assert_eq!(p.blocks.iter().find(|b| b.name == "name").unwrap().label, "Name");
+    }
+
+    #[test]
+    fn symbole_und_erklaerung() {
+        let p = parse(r#"<main><h2><i class="bx bx-cog sec-ico" aria-hidden="true"></i><span>Titel</span></h2><form method="post" action="/s"><label><i class="bx bx-bell set-ico" aria-hidden="true"></i><input type="checkbox" name="a" value="1"><span><span>Ton</span><span class="block text-xs">Bei Nachrichten</span></span></label></form></main>"#);
+        assert_eq!((p.blocks[0].label.as_str(), p.blocks[0].icon.as_str()), ("Titel", "cog"));
+        let c = p.blocks.iter().find(|b| b.name == "a").unwrap();
+        assert_eq!((c.label.as_str(), c.sub.as_str(), c.icon.as_str()), ("Ton", "Bei Nachrichten", "bell"));
     }
 }

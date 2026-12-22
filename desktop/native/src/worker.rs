@@ -777,13 +777,27 @@ impl Worker {
     // ---------------------------------------------------------- Formulare
 
     pub(crate) fn admin_page(&mut self) -> Done {
-        const SECTIONS: [(&str, &str); 14] = [("Übersicht", "admin"), ("Benutzer", "admin/users"), ("Gruppen", "admin/groups"), ("Meldungen", "admin/reports"), ("Einstellungen", "admin/settings"), ("Sicherheit", "admin/security"), ("Datenschutz", "admin/privacy"), ("KI-Assistent", "admin/ai"), ("Videomeetings", "admin/meets"), ("Betrieb", "admin/operations"), ("Sicherungen", "admin/backup"), ("Updates", "admin/update"), ("Tests", "admin/tests"), ("Protokoll", "admin/logs")];
+        // (Überschrift, [(Beschriftung, Pfad, Symbol)]) wie in der Seitenleiste der Webversion.
+        const SECTIONS: &[(&str, &[(&str, &str, &str)])] = &[
+            ("Verwaltung", &[("Übersicht", "admin", "grid-alt"), ("Benutzer", "admin/users", "user"), ("Gruppen", "admin/groups", "group"), ("Meldungen", "admin/reports", "flag")]),
+            ("Sicherheit und Datenschutz", &[("Datenschutz", "admin/privacy", "lock-alt"), ("Sicherheit", "admin/security", "shield-quarter"), ("Protokoll", "admin/logs", "list-ul")]),
+            ("System", &[("Einstellungen", "admin/settings", "cog"), ("Backup", "admin/backup", "archive"), ("Betrieb", "admin/operations", "pulse"), ("Systemtest", "admin/tests", "check-shield")]),
+            ("Funktionen", &[("Videokonferenzen", "admin/meets", "video"), ("KI-Assistent", "admin/ai", "bot")]),
+            ("Software und Assistenten", &[("Aktualisierung", "admin/update", "cloud-download"), ("Änderungen", "admin/changelog", "news"), ("Einrichtungsassistent", "admin/wizard", "rocket")]),
+        ];
         let mut p = Page::new("Administration");
-        for (label, path) in SECTIONS {
-            p.link(label, format!("go:{path}"));
+        for (title, entries) in SECTIONS {
+            p.heading(*title);
+            if let Some(b) = p.blocks.last_mut() {
+                b.icon = entries[0].2.into();
+            }
+            for (label, path, icon) in *entries {
+                p.link(*label, format!("go:{path}"));
+                if let Some(b) = p.blocks.last_mut() {
+                    b.icon = (*icon).into();
+                }
+            }
         }
-        p.link("Einrichtungsassistent", "go:admin/wizard");
-        p.link("Änderungsprotokoll", "go:admin/changelog");
         self.show_page(Source::Native("admin".into()), p);
         Ok(())
     }

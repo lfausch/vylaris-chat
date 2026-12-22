@@ -123,7 +123,7 @@ $stateOf = static function (array $u): array {
   </section>
 <?php endif; ?>
 
-<div class="grid gap-6 xl:grid-cols-2">
+<div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
   <section class="card p-5" aria-labelledby="h-invite">
     <h2 id="h-invite" class="mb-1 text-base font-semibold">Per E-Mail einladen</h2>
     <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Die Person erhält einen Link (7 Tage gültig) und legt ihr Konto selbst an.<?= $mailOk ? '' : ' SMTP ist noch nicht konfiguriert: Du erhältst den Link zur manuellen Weitergabe.' ?></p>
@@ -160,7 +160,7 @@ $stateOf = static function (array $u): array {
       <div class="sm:col-span-2"><button class="btn btn-primary" type="submit">Konto anlegen</button></div>
     </form>
   </section>
-  <section class="card p-5 lg:col-span-2" aria-labelledby="h-import" id="import">
+  <section class="card p-5 xl:col-span-2" aria-labelledby="h-import" id="import">
     <h2 id="h-import" class="mb-1 text-base font-semibold">Mehrere Konten per CSV anlegen</h2>
     <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Eine Zeile pro Person: <code class="kbd">Anzeigename;E-Mail;Rolle</code>. Die Rolle ist optional («Mitglied» oder «Administrator»), eine Kopfzeile ist erlaubt. Höchstens 100 Zeilen. Jede Person erhält eine E-Mail, um ein eigenes Passwort festzulegen.</p>
     <form method="post" action="<?= e(url('admin/users/import')) ?>" enctype="multipart/form-data" class="flex flex-col gap-3 sm:flex-row sm:items-end">
@@ -182,7 +182,7 @@ $stateOf = static function (array $u): array {
       <button class="btn btn-secondary" type="submit">Filtern</button>
     </form>
   </div>
-  <div class="overflow-x-auto">
+  <div class="relative overflow-x-auto">
     <table class="w-full min-w-[640px] text-left text-sm">
       <caption class="sr-only">Benutzerliste</caption>
       <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400">

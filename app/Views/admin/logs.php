@@ -8,7 +8,7 @@
     <div class="flex items-end gap-2"><button class="btn btn-primary" type="submit">Filtern</button><a class="btn btn-secondary" href="<?= e(url('admin/logs')) ?>">Zurücksetzen</a></div>
   </form>
   <p class="mb-3 text-sm text-slate-500 dark:text-neutral-400"><?= (int) $total ?> Einträge · Zeiten in der Zeitzone <?= e((string) \App\Core\Config::get('app.timezone', 'Europe/Zurich')) ?></p>
-  <div class="overflow-x-auto">
+  <div class="relative overflow-x-auto">
     <table class="w-full min-w-[760px] text-left text-sm">
       <caption class="sr-only">Audit-Protokoll</caption>
       <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400"><tr><th scope="col" class="py-2 pr-3 font-semibold">Zeit</th><th scope="col" class="px-3 py-2 font-semibold">Benutzer</th><th scope="col" class="px-3 py-2 font-semibold">Aktion</th><th scope="col" class="px-3 py-2 font-semibold">Objekt / Details</th><th scope="col" class="py-2 pl-3 font-semibold">IP</th></tr></thead>

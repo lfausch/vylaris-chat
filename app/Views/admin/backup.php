@@ -63,7 +63,7 @@ $last = (int) $s['backup_last_at'];
 <section class="card p-5 sm:p-6" aria-labelledby="h-rest">
   <h2 id="h-rest" class="mb-2 text-base font-semibold">Wiederherstellung</h2>
   <p class="mb-2 text-sm text-slate-600 dark:text-neutral-300">Die Wiederherstellung überschreibt Datenbank und Dateien und läuft deshalb bewusst nur auf der Kommandozeile:</p>
-  <pre class="overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-neutral-800">php bin/restore.php storage/backups/backup-….zip            # nur prüfen
+  <pre class="relative overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-neutral-800">php bin/restore.php storage/backups/backup-….zip            # nur prüfen
 php bin/restore.php storage/backups/backup-….zip --yes      # wiederherstellen
 php bin/restore.php … --passphrase-file=pass.txt --yes      # bei verschlüsseltem Backup</pre>
   <p class="mt-2 text-xs text-slate-500 dark:text-neutral-400">Teste die Wiederherstellung regelmässig auf einer Kopie – ein nie getestetes Backup ist kein Backup.</p>

@@ -50,6 +50,32 @@
   [data-sidebar='collapsed'] #sidebar .vl-mark { font-size: 9px !important; padding: 6px 2px; }
 }
 
+/* Schalter statt Kästchen; Mehrfachauswahlen (name="…[]" oder .tick) sind runde Häkchen wie in Messengern */
+input[type='checkbox'] {
+  -webkit-appearance: none; appearance: none; flex: none; position: relative; margin: 0; cursor: pointer;
+  width: 42px; height: 24px; border-radius: 999px; border: 0; background: #cbd5e1; transition: background-color .18s ease;
+}
+input[type='checkbox']::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgb(15 23 42 / .35); transition: transform .18s ease; }
+input[type='checkbox']:checked { background: rgb(var(--accent)); }
+input[type='checkbox']:checked::after { transform: translateX(18px); }
+input[type='checkbox']:disabled { opacity: .5; cursor: not-allowed; }
+.dark input[type='checkbox']:not(:checked) { background: #475063; }
+input[type='checkbox'][name$='[]'], input[type='checkbox'].tick { width: 22px; height: 22px; border: 2px solid #cbd5e1; background: transparent; }
+input[type='checkbox'][name$='[]']::after, input[type='checkbox'].tick::after { top: 3px; left: 6px; width: 6px; height: 10px; border-radius: 0; background: none; box-shadow: none; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); opacity: 0; }
+input[type='checkbox'][name$='[]']:checked, input[type='checkbox'].tick:checked { background: rgb(var(--accent)); border-color: rgb(var(--accent)); }
+input[type='checkbox'][name$='[]']:checked::after, input[type='checkbox'].tick:checked::after { opacity: 1; transform: rotate(45deg); }
+
+/* Einstellungszeile: Symbol, Titel mit Erklärung, rechts der Schalter */
+label.set-row { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border-radius: 14px; cursor: pointer; font-size: .875rem; }
+label.set-row:hover { background: rgb(148 163 184 / .12); }
+label.set-row > input[type='checkbox'] { order: 3; margin-left: auto; margin-top: 0; }
+label.set-row > :not(input):not(.set-ico) { flex: 1 1 0; min-width: 0; }
+.set-ico, .sec-ico { display: inline-flex; flex: none; align-items: center; justify-content: center; border-radius: 12px; background: rgb(var(--accent) / .12); color: rgb(var(--accent)); }
+.set-ico { width: 38px; height: 38px; font-size: 20px; }
+.sec-ico { width: 40px; height: 40px; font-size: 21px; }
+.sec-head { display: flex; align-items: center; gap: 12px; }
+.label-ico { margin-right: 6px; font-size: 1.05rem; vertical-align: -2px; color: rgb(var(--accent)); }
+
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium transition duration-150 disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-primary { @apply bg-accent text-white shadow-sm hover:brightness-110; }

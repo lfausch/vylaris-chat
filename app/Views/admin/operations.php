@@ -49,7 +49,7 @@ $ico = ['ok' => 'check-circle', 'warn' => 'error', 'error' => 'x-circle'];
   <?php if ($s['push_enabled'] === '1'): ?>
     <p class="mt-3 text-sm text-slate-600 dark:text-neutral-300"><?= $subs ?> Gerät(e) von <?= $pushUsers ?> Person(en) registriert. Schlüssel (VAPID, öffentlich): <code class="break-all text-xs"><?= e(substr($s['vapid_public'], 0, 24)) ?>…</code></p>
     <?php if (!empty($myDevices)): ?>
-      <div class="mt-3 overflow-x-auto"><table class="w-full text-left text-sm"><caption class="sr-only">Meine Push-Geräte</caption>
+      <div class="relative mt-3 overflow-x-auto"><table class="w-full text-left text-sm"><caption class="sr-only">Meine Push-Geräte</caption>
         <thead><tr class="text-xs uppercase tracking-wide text-slate-500"><th scope="col" class="py-1 pr-3">Gerät</th><th scope="col" class="py-1 pr-3">Verschlüsselt</th><th scope="col" class="py-1 pr-3">Letzte Zustellung</th><th scope="col" class="py-1">Status</th></tr></thead>
         <tbody class="divide-y divide-slate-100 dark:divide-neutral-800"><?php foreach ($myDevices as $dv): ?>
           <tr><td class="max-w-[16rem] truncate py-1.5 pr-3" title="<?= e($dv['user_agent']) ?>"><?= e($dv['user_agent'] !== '' ? mb_substr($dv['user_agent'], 0, 60) : 'Gerät ' . $dv['id']) ?></td>

@@ -101,10 +101,10 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
       <div class="lg:mt-auto"><?= \App\Services\Watermark::html() ?></div>
     </aside>
     <main id="main" class="mx-auto min-w-0 w-full max-w-[1280px] flex-1 p-4 sm:p-6 lg:p-10">
-      <div class="mb-6 flex items-center justify-between gap-3">
+      <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold tracking-tight"><?= e($title ?? '') ?></h1>
         <?php if ($wizFor): ?><a href="<?= e(url('admin/wizard/' . $wizFor)) ?>" class="btn btn-secondary btn-sm ml-auto"><i class="bx bx-rocket text-base" aria-hidden="true"></i>Mit Assistent</a><?php endif; ?>
-        <a href="<?= e(url('')) ?>" class="btn btn-secondary btn-sm lg:hidden"><i class="bx bx-left-arrow-alt text-base" aria-hidden="true"></i>Messenger</a>
+        <a href="<?= e(url('')) ?>" class="btn btn-secondary btn-sm lg:hidden" data-app="skip"><i class="bx bx-left-arrow-alt text-base" aria-hidden="true"></i>Messenger</a>
       </div>
       <?php $clPending = isset($admin['id']) && ($section ?? '') !== 'changelog' ? \App\Services\Changelog::pending((int) $admin['id']) : []; ?>
       <?php if ($clPending): ?>
@@ -126,7 +126,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
       <?php if (!empty($error)): ?>
         <div class="alert alert-error" role="alert"><i class="bx bx-error-circle mt-0.5 text-lg" aria-hidden="true"></i><span class="min-w-0 break-words"><?= e($error) ?></span></div>
       <?php endif; ?>
-      <?= $content ?>
+      <?= \App\Services\AdminUi::decorate($content) ?>
     </main>
   </div>
 </body>

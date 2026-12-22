@@ -44,6 +44,14 @@ fn select(p: &mut Page, name: &str, label: &str, value: &str, options: &[(&str, 
     p.input(Kind::Select, name, label, value).options = options.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect();
 }
 
+fn entry(p: &mut Page, icon: &str, label: &str, sub: &str, action: &str) {
+    p.link(label, action);
+    if let Some(b) = p.blocks.last_mut() {
+        b.icon = icon.into();
+        b.sub = sub.into();
+    }
+}
+
 fn secret(p: &mut Page, name: &str, label: &str) {
     p.input(Kind::Field, name, label, "").secret = true;
 }
@@ -85,12 +93,60 @@ fn qr_image(data: &str) -> Image {
 struct Row {
     kind: &'static str,
     label: String,
+    sub: String,
+    glyph: String,
     value: String,
     checked: bool,
     secret: bool,
     danger: bool,
     options: Vec<String>,
     selected: i32,
+}
+
+/// Symbole für Bausteine, die keines mitbringen (eigene Seiten der App); der erste Treffer gewinnt.
+const FALLBACK_ICONS: &[(&str, &str)] = &[
+    ("abmelden", "log-out"), ("lösch", "trash"), ("entfern", "trash"), ("speicher", "save"), ("such", "search"), ("update", "cloud-download"),
+    ("profilbild", "image"), ("gruppenbild", "image"), ("passphrase", "key"), ("passwort", "lock-alt"), ("zwei-faktor", "shield-quarter"),
+    ("verschlüssel", "lock"), ("sicherheit", "shield-quarter"), ("gerät", "devices"), ("kalender", "calendar"), ("export", "download"),
+    ("datenschutz", "lock-alt"), ("e-mail", "envelope"), ("ton", "volume-full"), ("benachricht", "bell"), ("mitteilung", "bell"),
+    ("zuletzt", "time-five"), ("lesebestätig", "check-double"), ("eingabetaste", "send"), ("farbschema", "moon"), ("akzent", "palette"),
+    ("statusmeldung", "message-rounded-dots"), ("anwesenheit", "radio-circle-marked"), ("entfernen", "time-five"), ("name", "user"),
+    ("mitglied", "group"), ("gruppe", "group"), ("person", "user-plus"), ("nachricht", "message-rounded"), ("chat", "chat"),
+    ("frage", "help-circle"), ("antwort", "list-check"), ("anonym", "hide"), ("datum", "calendar"), ("zeit", "time-five"), ("endet", "time-five"),
+    ("ort", "map"), ("titel", "text"), ("beschreibung", "note"), ("code", "hash"), ("datei", "file"), ("link", "link"), ("status", "info-circle"),
+    ("erstell", "plus"), ("hinzu", "plus"), ("senden", "send"), ("öffnen", "link-external"), ("verlassen", "log-out"),
+];
+
+fn glyph(b: &Block) -> String {
+    static MAP: std::sync::OnceLock<std::collections::HashMap<&'static str, char>> = std::sync::OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        include_str!("../../assets/boxicons.map")
+            .lines()
+            .filter_map(|l| l.split_once(' '))
+            .filter_map(|(n, c)| Some((n, char::from_u32(u32::from_str_radix(c, 16).ok()?)?)))
+            .collect()
+    });
+    let mut name = b.icon.as_str();
+    if name.is_empty() && !matches!(b.kind, Kind::Text | Kind::Code | Kind::Qr | Kind::Stat) {
+        let label = b.label.to_lowercase();
+        let fallback = match b.kind {
+            Kind::Link => "chevron-right-circle",
+            Kind::Button => "check",
+            Kind::File => "upload",
+            _ => "slider-alt",
+        };
+        name = FALLBACK_ICONS.iter().find(|(word, _)| label.contains(word)).map(|f| f.1).unwrap_or(fallback);
+    }
+    map.get(name).map(|c| c.to_string()).unwrap_or_default()
+}
+
+/// Kartenränder: Eine Überschrift beginnt eine neue Karte.
+fn cards(mut blocks: Vec<crate::Block>) -> Vec<crate::Block> {
+    for i in 0..blocks.len() {
+        blocks[i].top = i == 0 || blocks[i].kind == "heading";
+        blocks[i].bottom = blocks.get(i + 1).is_none_or(|next| next.kind == "heading");
+    }
+    blocks
 }
 
 fn row(b: &Block) -> Row {
@@ -101,11 +157,13 @@ fn row(b: &Block) -> Row {
         Kind::Link => "link",
         Kind::Button => "button",
         Kind::Field => "field",
+        Kind::Check if b.name.ends_with("[]") || (b.name.starts_with('u') && b.name[1..].parse::<i64>().is_ok()) => "tick",
         Kind::Check => "check",
         Kind::Select => "select",
         Kind::Area => "area",
         Kind::File => "file",
         Kind::Qr => "qr",
+        Kind::Stat => "stat",
     };
     let value = match b.kind {
         Kind::File => std::path::Path::new(&b.value).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
@@ -114,6 +172,8 @@ fn row(b: &Block) -> Row {
     Row {
         kind,
         label: b.label.clone(),
+        sub: b.sub.clone(),
+        glyph: glyph(b),
         value,
         checked: b.checked,
         secret: b.secret,
@@ -128,6 +188,10 @@ fn block(r: Row) -> crate::Block {
     crate::Block {
         kind: r.kind.into(),
         label: r.label.into(),
+        sub: r.sub.into(),
+        glyph: r.glyph.into(),
+        top: false,
+        bottom: false,
         value: r.value.into(),
         checked: r.checked,
         secret: r.secret,
@@ -156,7 +220,7 @@ impl Worker {
         let back = !self.history.is_empty();
         self.page = Some(Open { source, page, confirm: None });
         ui(&self.win, move |w| {
-            w.set_blocks(view::model(rows.into_iter().map(block).collect()));
+            w.set_blocks(view::model(cards(rows.into_iter().map(block).collect())));
             w.set_page_title(title.into());
             w.set_page_note("".into());
             if navigated {
@@ -174,8 +238,10 @@ impl Worker {
         let r = row(b);
         ui(&self.win, move |w| {
             let model = w.get_blocks();
-            if index < model.row_count() {
-                model.set_row_data(index, block(r));
+            if let Some(old) = model.row_data(index) {
+                let mut new = block(r);
+                (new.top, new.bottom) = (old.top, old.bottom);
+                model.set_row_data(index, new);
             }
         });
     }
@@ -357,48 +423,74 @@ impl Worker {
             "settings" => {
                 let me = self.get("api/bootstrap")?["me"].clone();
                 let st = &me["settings"];
-                let mut p = Page::new("Einstellungen");
-                p.heading("Profil");
-                p.input(Kind::Field, "display_name", "Anzeigename", &s(&me["display_name"]));
-                p.input(Kind::File, "avatar", "Neues Profilbild", "");
-                p.button("Profil speichern", "n:save-profile", false);
-                if me["has_avatar"] == true {
-                    p.button("Profilbild entfernen", "n:remove-avatar", true);
+                let title = match arg { "profile" => "Profil", "look" => "Darstellung und Chat", "notify" => "Benachrichtigungen", "privacy" => "Privatsphäre", "account" => "Konto und Sicherheit", _ => "Einstellungen" };
+                let mut p = Page::new(title);
+                match arg {
+                    "profile" => {
+                    p.heading("Profil");
+                    p.input(Kind::Field, "display_name", "Anzeigename", &s(&me["display_name"]));
+                    p.input(Kind::File, "avatar", "Neues Profilbild", "");
+                    p.button("Profil speichern", "n:save-profile", false);
+                    if me["has_avatar"] == true {
+                        p.button("Profilbild entfernen", "n:remove-avatar", true);
+                    }
+                    p.heading("Status");
+                    p.input(Kind::Field, "status_message", "Statusmeldung (leer lassen zum Entfernen)", &s(&me["status_message"]));
+                    if !s(&me["status_until"]).is_empty() {
+                        p.text(format!("Gültig bis {}", local_time(&s(&me["status_until"]))));
+                    }
+                    select(&mut p, "until", "Automatisch entfernen", "", &[("", "Nie"), ("30", "In 30 Minuten"), ("60", "In 1 Stunde"), ("240", "In 4 Stunden"), ("1440", "In 1 Tag"), ("10080", "In 1 Woche")]);
+                    select(&mut p, "presence_pref", "Anwesenheit", &s(&me["presence_pref"]), &[("auto", "Automatisch"), ("away", "Abwesend"), ("invisible", "Unsichtbar")]);
+                    p.button("Status speichern", "n:save-status", false);
+                    }
+                    "look" => {
+                    p.heading("Darstellung und Chat");
+                    select(&mut p, "theme", "Farbschema", &s(&st["theme"]), &[("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel")]);
+                    p.input(Kind::Field, "accent_color", "Akzentfarbe (#rrggbb, leer = Standard)", &s(&st["accent_color"]));
+                    check(&mut p, "enter_sends", "Eingabetaste sendet (sonst neue Zeile)", st["enter_sends"] != false);
+                    p.button("Speichern", "n:save-settings", false);
+                    }
+                    "notify" => {
+                    p.heading("Benachrichtigungen");
+                    check(&mut p, "notify_inapp", "Benachrichtigungen in der App", st["notify_inapp"] != false);
+                    check(&mut p, "notify_browser", "Benachrichtigungen im Browser", st["notify_browser"] == true);
+                    check(&mut p, "notify_email_mentions", "E-Mail bei Erwähnungen", st["notify_email_mentions"] == true);
+                    check(&mut p, "notify_email_direct", "E-Mail bei Direktnachrichten", st["notify_email_direct"] == true);
+                    check(&mut p, "notify_sound", "Ton bei neuen Nachrichten", st["notify_sound"] != false);
+                    p.button("Speichern", "n:save-settings", false);
+                    }
+                    "privacy" => {
+                    p.heading("Privatsphäre");
+                    check(&mut p, "show_last_seen", "Zuletzt online anzeigen", st["show_last_seen"] != false);
+                    check(&mut p, "show_read_receipts", "Lesebestätigungen senden", st["show_read_receipts"] != false);
+                    p.button("Speichern", "n:save-settings", false);
+                    }
+                    "account" => {
+                    p.heading("Konto und Sicherheit");
+                    p.link("Passwort ändern", "n:password");
+                    p.link("Zwei-Faktor-Authentifizierung", "n:2fa");
+                    p.link("Verschlüsselung", "n:e2ee");
+                    p.link("Angemeldete Geräte", "n:sessions");
+                    p.link("Kalender-Abo", "n:feed");
+                    p.link("Datenexport", "n:export");
+                    p.link("Datenschutzanfragen", "n:requests");
+                    p.link("Datenschutzerklärung", "go:privacy");
+                    p.link("Konto löschen", "n:delete-account");
+                    }
+                    _ => {
+                        // Liste wie in Messengern: eigenes Profil, darunter die Bereiche.
+                        p.heading(s(&me["display_name"]));
+                        if let Some(b) = p.blocks.last_mut() {
+                            b.icon = "user-circle".into();
+                        }
+                        entry(&mut p, "user", "Profil", "Name, Bild, Status", "n:settings:profile");
+                        entry(&mut p, "shield-quarter", "Konto und Sicherheit", "Passwort, 2FA, Verschlüsselung, Geräte, Daten", "n:settings:account");
+                        entry(&mut p, "lock-alt", "Privatsphäre", "Zuletzt online, Lesebestätigungen", "n:settings:privacy");
+                        entry(&mut p, "bell", "Benachrichtigungen", "In der App, E-Mail, Ton", "n:settings:notify");
+                        entry(&mut p, "palette", "Darstellung und Chat", "Farbschema, Akzentfarbe, Eingabetaste", "n:settings:look");
+                        entry(&mut p, "desktop", "Diese App", "Desktop-Hinweise, Updates, Beta-Kanal", "n:app");
+                    }
                 }
-                p.heading("Status");
-                p.input(Kind::Field, "status_message", "Statusmeldung (leer lassen zum Entfernen)", &s(&me["status_message"]));
-                if !s(&me["status_until"]).is_empty() {
-                    p.text(format!("Gültig bis {}", local_time(&s(&me["status_until"]))));
-                }
-                select(&mut p, "until", "Automatisch entfernen", "", &[("", "Nie"), ("30", "In 30 Minuten"), ("60", "In 1 Stunde"), ("240", "In 4 Stunden"), ("1440", "In 1 Tag"), ("10080", "In 1 Woche")]);
-                select(&mut p, "presence_pref", "Anwesenheit", &s(&me["presence_pref"]), &[("auto", "Automatisch"), ("away", "Abwesend"), ("invisible", "Unsichtbar")]);
-                p.button("Status speichern", "n:save-status", false);
-                p.heading("Darstellung und Chat");
-                select(&mut p, "theme", "Farbschema", &s(&st["theme"]), &[("system", "Wie das System"), ("light", "Hell"), ("dark", "Dunkel")]);
-                p.input(Kind::Field, "accent_color", "Akzentfarbe (#rrggbb, leer = Standard)", &s(&st["accent_color"]));
-                check(&mut p, "enter_sends", "Eingabetaste sendet (sonst neue Zeile)", st["enter_sends"] != false);
-                p.heading("Benachrichtigungen");
-                check(&mut p, "notify_inapp", "Benachrichtigungen in der App", st["notify_inapp"] != false);
-                check(&mut p, "notify_browser", "Benachrichtigungen im Browser", st["notify_browser"] == true);
-                check(&mut p, "notify_email_mentions", "E-Mail bei Erwähnungen", st["notify_email_mentions"] == true);
-                check(&mut p, "notify_email_direct", "E-Mail bei Direktnachrichten", st["notify_email_direct"] == true);
-                check(&mut p, "notify_sound", "Ton bei neuen Nachrichten", st["notify_sound"] != false);
-                p.heading("Privatsphäre");
-                check(&mut p, "show_last_seen", "Zuletzt online anzeigen", st["show_last_seen"] != false);
-                check(&mut p, "show_read_receipts", "Lesebestätigungen senden", st["show_read_receipts"] != false);
-                p.button("Einstellungen speichern", "n:save-settings", false);
-                p.heading("Konto und Sicherheit");
-                p.link("Passwort ändern", "n:password");
-                p.link("Zwei-Faktor-Authentifizierung", "n:2fa");
-                p.link("Verschlüsselung", "n:e2ee");
-                p.link("Angemeldete Geräte", "n:sessions");
-                p.link("Kalender-Abo", "n:feed");
-                p.link("Datenexport", "n:export");
-                p.link("Datenschutzanfragen", "n:requests");
-                p.link("Datenschutzerklärung", "go:privacy");
-                p.link("Konto löschen", "n:delete-account");
-                p.heading("Diese App");
-                p.link("Updates und Benachrichtigungen", "n:app");
                 self.show_page(here, p);
             }
             "app" => {
@@ -457,9 +549,15 @@ impl Worker {
             }
             "save-settings" => {
                 let f = self.form();
-                let mut body = json!({ "theme": f.value("theme"), "accent_color": f.value("accent_color").trim() });
+                // Jede Unterseite speichert nur ihre eigenen Felder.
+                let mut body = json!({});
+                if f.blocks.iter().any(|b| b.name == "theme") {
+                    body = json!({ "theme": f.value("theme"), "accent_color": f.value("accent_color").trim() });
+                }
                 for key in ["enter_sends", "notify_inapp", "notify_browser", "notify_email_mentions", "notify_email_direct", "notify_sound", "show_last_seen", "show_read_receipts"] {
-                    body[key] = json!(f.checked(key));
+                    if f.blocks.iter().any(|b| b.name == key) {
+                        body[key] = json!(f.checked(key));
+                    }
                 }
                 let v = self.call("PATCH", "api/me/settings", body)?;
                 self.apply_settings(&v["settings"]);

@@ -4,7 +4,7 @@
     <form method="get" class="flex gap-2" role="search"><label class="sr-only" for="q">Suchen</label><input id="q" name="q" type="search" class="input sm:w-56" placeholder="Gruppenname" value="<?= e($q) ?>"><button class="btn btn-secondary" type="submit">Suchen</button></form>
   </div>
   <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Hier siehst du Struktur und Mitglieder, aber keine Nachrichteninhalte.</p>
-  <div class="overflow-x-auto">
+  <div class="relative overflow-x-auto">
     <table class="w-full min-w-[560px] text-left text-sm">
       <caption class="sr-only">Gruppenliste</caption>
       <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400"><tr><th scope="col" class="py-2 pr-3 font-semibold">Name</th><th scope="col" class="px-3 py-2 font-semibold">Mitglieder</th><th scope="col" class="px-3 py-2 font-semibold">Nachrichten</th><th scope="col" class="px-3 py-2 font-semibold">Erstellt</th><th scope="col" class="py-2 pl-3"><span class="sr-only">Details</span></th></tr></thead>

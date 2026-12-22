@@ -22,7 +22,7 @@ export function field(label, control, hint) {
 }
 
 /** Ein/Aus-Schalter mit korrekter Semantik (role=switch). */
-export function toggleRow(label, description, checked, onChange) {
+export function toggleRow(label, description, checked, onChange, ic = 'slider-alt') {
   let on = !!checked;
   const id = `t-${Math.random().toString(36).slice(2, 8)}`;
   const btn = h('button', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-labelledby': `${id}-l`, class: 'relative mt-0.5 inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 dark:focus-visible:ring-offset-neutral-900' });
@@ -44,8 +44,9 @@ export function toggleRow(label, description, checked, onChange) {
     btn.disabled = true;
     try { await onChange(on); } catch (e) { on = prev; paint(); toast(e.message, 'error'); } finally { btn.disabled = false; }
   });
-  return h('div', { class: 'flex items-start justify-between gap-4 py-3' },
-    h('div', { class: 'min-w-0' },
+  return h('div', { class: 'flex items-center gap-3.5 rounded-xl px-2 py-3' },
+    icon(ic, 'set-ico'),
+    h('div', { class: 'min-w-0 flex-1' },
       h('p', { id: `${id}-l`, class: 'text-sm font-medium' }, label),
       description ? h('p', { class: 'mt-0.5 text-xs text-slate-500 dark:text-neutral-400' }, description) : null),
     btn);
@@ -341,32 +342,67 @@ function saveSetting(patch) {
   return api.patch('/api/me/settings', patch).then((res) => { store.me.settings = res.settings; store.emit('settings'); return res; });
 }
 
-export function settingsDialog(startTab = 'profile') {
+/** Symbole für Zwischenüberschriften und Feldbeschriftungen in den Einstellungen (auch für nachgeladene Inhalte). */
+const HEAD_ICONS = [
+  [/passwort|passphrase/, 'lock-alt'], [/zwei|2fa|sicherheit|verschlüssel|sicherheitsnummer/, 'shield-quarter'], [/gerät|sitzung/, 'devices'],
+  [/status/, 'message-rounded-dots'], [/präsenz/, 'radio-circle-marked'], [/name/, 'user'], [/löschen|löschung/, 'trash'],
+  [/auskunft|export|herausgabe/, 'download'], [/berichtigung/, 'edit'], [/anfrage|anliegen|beschreibung/, 'message-square-detail'],
+  [/farbschema|akzent|farbe/, 'palette'], [/dichte/, 'collapse-vertical'], [/termin|kalender/, 'calendar'],
+];
+function decorate(root) {
+  for (const el of root.querySelectorAll('h3, h4, .label')) {
+    if (el.querySelector('i.bx')) continue;
+    const text = el.textContent.toLowerCase();
+    const hit = HEAD_ICONS.find(([re]) => re.test(text));
+    el.prepend(icon(hit ? hit[1] : 'slider-alt', 'label-ico'));
+  }
+}
+
+export function settingsDialog(startTab = null) {
   const tabs = [
-    ['profile', 'Profil', 'user'],
-    ['notifications', 'Benachrichtigungen', 'bell'],
-    ['privacy', 'Privatsphäre', 'lock-alt'],
-    ['mydata', 'Meine Daten', 'data'],
-    ['appearance', 'Darstellung', 'palette'],
-    ['calendar', 'Kalender', 'calendar'],
-    ['security', 'Sicherheit', 'shield-quarter'],
+    ['profile', 'Profil', 'user', 'Name, Bild, Status'],
+    ['notifications', 'Benachrichtigungen', 'bell', 'Push, Töne, E-Mail'],
+    ['privacy', 'Privatsphäre', 'lock-alt', 'Zuletzt gesehen, Lesebestätigungen'],
+    ['mydata', 'Meine Daten', 'data', 'Export und Datenschutzanfragen'],
+    ['appearance', 'Darstellung', 'palette', 'Farbschema, Akzent, Dichte'],
+    ['calendar', 'Kalender', 'calendar', 'Termine abonnieren'],
+    ['security', 'Sicherheit', 'shield-quarter', 'Passwort, 2FA, Geräte'],
   ];
-  let current = startTab;
-  const nav = h('nav', { class: 'flex shrink-0 gap-1 overflow-x-auto sm:w-48 sm:flex-col', role: 'tablist', 'aria-label': 'Einstellungen' });
-  const pane = h('div', { class: 'min-w-0 flex-1', role: 'tabpanel' });
-  const dlg = modal({ title: 'Einstellungen', size: 'lg', body: h('div', { class: 'flex min-h-[26rem] flex-col gap-5 sm:flex-row' }, nav, pane) });
+  let current = startTab || 'profile';
+  // Schmale Bildschirme zeigen wie ein Messenger zuerst die Liste, dann den Bereich mit «Zurück».
+  let detail = !!startTab;
+  const nav = h('nav', { role: 'tablist', 'aria-label': 'Einstellungen' });
+  const back = h('button', { type: 'button', class: 'btn btn-ghost btn-sm mb-3 self-start sm:hidden', onclick: () => { detail = false; paint(); } }, icon('arrow-back', 'text-base'), 'Alle Einstellungen');
+  const pane = h('div', { role: 'tabpanel' });
+  const side = h('div', { class: 'min-w-0 flex-1 flex-col' }, back, pane);
+  const dlg = modal({ title: 'Einstellungen', size: 'xl', body: h('div', { class: 'flex min-h-[30rem] flex-col gap-5 sm:flex-row' }, nav, side) });
+  new MutationObserver(() => decorate(pane)).observe(pane, { childList: true, subtree: true });
 
   const paint = () => {
     clear(nav);
-    for (const [key, label, ic] of tabs) {
+    nav.className = `${detail ? 'hidden sm:flex' : 'flex'} shrink-0 flex-col gap-1 sm:w-64 sm:border-r sm:border-slate-200 sm:pr-3 sm:dark:border-neutral-800`;
+    side.classList.toggle('hidden', !detail);
+    side.classList.toggle('sm:flex', true);
+    side.classList.toggle('flex', detail);
+    nav.append(h('div', { class: 'mb-2 flex items-center gap-3 rounded-2xl bg-slate-100 p-3 dark:bg-neutral-800' },
+      userAvatar({ ...store.me, presence: undefined }, 'lg'),
+      h('div', { class: 'min-w-0' },
+        h('p', { class: 'truncate text-sm font-semibold' }, store.me.display_name),
+        h('p', { class: 'truncate text-xs text-slate-500 dark:text-neutral-400' }, store.me.status_message || `@${store.me.username}`))));
+    for (const [key, label, ic, sub] of tabs) {
+      const on = current === key;
       nav.append(h('button', {
-        role: 'tab', type: 'button', 'aria-selected': String(current === key),
-        class: `flex shrink-0 items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-medium transition ${current === key ? 'bg-accent/10 text-accent' : 'text-slate-600 hover:bg-slate-100 dark:text-neutral-300 dark:hover:bg-neutral-800'}`,
-        onclick: () => { current = key; paint(); },
-      }, icon(ic, 'text-lg'), label));
+        role: 'tab', type: 'button', 'aria-selected': String(on), 'aria-label': label,
+        class: `flex items-center gap-3 rounded-xl px-2 py-2 text-left transition ${on ? 'sm:bg-accent/10' : 'hover:bg-slate-100 dark:hover:bg-neutral-800'}`,
+        onclick: () => { current = key; detail = true; paint(); },
+      }, icon(ic, 'set-ico'),
+      h('span', { class: 'min-w-0 flex-1' },
+        h('span', { class: `block text-sm font-medium ${on ? 'sm:text-accent' : ''}` }, label),
+        h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, sub)),
+      icon('chevron-right', 'text-lg text-slate-400 sm:hidden')));
     }
     clear(pane);
-    ({ profile: profileTab, notifications: notificationsTab, privacy: privacyTab, mydata: myDataTab, appearance: appearanceTab, calendar: calendarTab, security: securityTab })[current](pane, dlg, (tab) => { current = tab; paint(); });
+    ({ profile: profileTab, notifications: notificationsTab, privacy: privacyTab, mydata: myDataTab, appearance: appearanceTab, calendar: calendarTab, security: securityTab })[current](pane, dlg, (tab) => { current = tab; detail = true; paint(); });
   };
   paint();
 }
@@ -466,6 +502,7 @@ function notificationsTab(pane) {
           : (pushHint() || 'Auf diesem Gerät nicht verfügbar.'),
         on,
         async (v) => { if (!pushAvailable()) throw new Error('Nicht verfügbar.'); if (v) await enablePush(); else await disablePush(); },
+        'mobile-vibration',
       ));
     };
     paintPush();
@@ -473,7 +510,7 @@ function notificationsTab(pane) {
   pane.append(
     h('div', { class: 'divide-y divide-slate-100 dark:divide-neutral-800' },
       pushHost,
-      toggleRow('Benachrichtigungen in der App', 'Hinweise in der Glocke, wenn dich jemand erwähnt oder in eine Gruppe einlädt.', s.notify_inapp, (v) => saveSetting({ notify_inapp: v })),
+      toggleRow('Benachrichtigungen in der App', 'Hinweise in der Glocke, wenn dich jemand erwähnt oder in eine Gruppe einlädt.', s.notify_inapp, (v) => saveSetting({ notify_inapp: v }), 'bell'),
       toggleRow('Desktop-Benachrichtigungen', perm === 'unsupported' ? 'Dein Browser unterstützt keine Benachrichtigungen.' : perm === 'denied' ? 'Im Browser blockiert. Erlaube Benachrichtigungen in den Seiteneinstellungen des Browsers.' : 'Zeigt neue Nachrichten an, solange das Fenster geöffnet ist. Der Browser fragt dich um Erlaubnis.', s.notify_browser && perm === 'granted', async (v) => {
         if (v) {
           if (!('Notification' in window)) throw new Error('Dein Browser unterstützt keine Benachrichtigungen.');
@@ -481,19 +518,19 @@ function notificationsTab(pane) {
           if (p !== 'granted') throw new Error('Die Erlaubnis wurde nicht erteilt.');
         }
         await saveSetting({ notify_browser: v });
-      }),
-      toggleRow('Ton bei neuen Nachrichten', 'Kurzer Hinweiston, wenn eine Nachricht in einer anderen Unterhaltung eintrifft.', s.notify_sound, (v) => saveSetting({ notify_sound: v })),
-      toggleRow('E-Mail bei Erwähnungen', 'Nur wenn du gerade nicht aktiv bist. Die E-Mail enthält nie den Nachrichtentext.', s.notify_email_mentions, (v) => saveSetting({ notify_email_mentions: v })),
-      toggleRow('E-Mail bei Direktnachrichten', 'Nur wenn du gerade nicht aktiv bist. Die E-Mail enthält nie den Nachrichtentext.', s.notify_email_direct, (v) => saveSetting({ notify_email_direct: v }))));
+      }, 'desktop'),
+      toggleRow('Ton bei neuen Nachrichten', 'Kurzer Hinweiston, wenn eine Nachricht in einer anderen Unterhaltung eintrifft.', s.notify_sound, (v) => saveSetting({ notify_sound: v }), 'volume-full'),
+      toggleRow('E-Mail bei Erwähnungen', 'Nur wenn du gerade nicht aktiv bist. Die E-Mail enthält nie den Nachrichtentext.', s.notify_email_mentions, (v) => saveSetting({ notify_email_mentions: v }), 'at'),
+      toggleRow('E-Mail bei Direktnachrichten', 'Nur wenn du gerade nicht aktiv bist. Die E-Mail enthält nie den Nachrichtentext.', s.notify_email_direct, (v) => saveSetting({ notify_email_direct: v }), 'envelope')));
 }
 
 function privacyTab(pane) {
   const s = store.me.settings;
   pane.append(
     h('div', { class: 'divide-y divide-slate-100 dark:divide-neutral-800' },
-      toggleRow('„Zuletzt gesehen“ anzeigen', 'Andere sehen, wann du zuletzt aktiv warst. Ausgeschaltet siehst du es bei anderen ebenfalls nicht.', s.show_last_seen, (v) => saveSetting({ show_last_seen: v })),
-      toggleRow('Lesebestätigungen senden', 'Andere sehen, dass du ihre Nachrichten gelesen hast.', s.show_read_receipts, (v) => saveSetting({ show_read_receipts: v })),
-      toggleRow('Mit Enter senden', 'Aus: Enter erzeugt einen Zeilenumbruch, gesendet wird mit Strg+Enter.', s.enter_sends, (v) => saveSetting({ enter_sends: v }))),
+      toggleRow('„Zuletzt gesehen“ anzeigen', 'Andere sehen, wann du zuletzt aktiv warst. Ausgeschaltet siehst du es bei anderen ebenfalls nicht.', s.show_last_seen, (v) => saveSetting({ show_last_seen: v }), 'time-five'),
+      toggleRow('Lesebestätigungen senden', 'Andere sehen, dass du ihre Nachrichten gelesen hast.', s.show_read_receipts, (v) => saveSetting({ show_read_receipts: v }), 'check-double'),
+      toggleRow('Mit Enter senden', 'Aus: Enter erzeugt einen Zeilenumbruch, gesendet wird mit Strg+Enter.', s.enter_sends, (v) => saveSetting({ enter_sends: v }), 'send')),
     h('div', { class: 'alert alert-info mt-5' }, icon('info-circle', 'mt-0.5 text-lg'),
       h('p', {}, 'Nachrichten werden verschlüsselt übertragen (HTTPS), liegen auf dem Server aber nicht Ende-zu-Ende-verschlüsselt. Administratoren haben keinen allgemeinen Zugriff auf private Unterhaltungen; eingesehen werden nur Nachrichten, die jemand meldet. Details und deine Rechte: ',
         h('a', { class: 'font-medium underline', href: url('privacy'), target: '_blank', rel: 'noopener' }, 'Datenschutzerklärung'), '.')));

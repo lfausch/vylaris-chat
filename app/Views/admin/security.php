@@ -1,13 +1,13 @@
 <?php use App\Core\Csrf;
 $box = 'mt-0.5 h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent';
-$stat = static fn (string $l, string $v, string $cls = '') => '<div class="card p-4"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">' . e($l) . '</p><p class="mt-1 text-2xl font-semibold ' . $cls . '">' . e($v) . '</p></div>';
+$stat = static fn (string $ic, string $l, string $v, string $cls = '') => '<div class="card flex items-center gap-3 p-4" data-stat><i class="bx bx-' . $ic . ' sec-ico" aria-hidden="true"></i><div class="min-w-0"><p class="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400">' . e($l) . '</p><p class="mt-0.5 text-2xl font-semibold ' . $cls . '">' . e($v) . '</p></div></div>';
 ?>
 <div class="space-y-6">
 <div class="grid gap-4 sm:grid-cols-4">
-  <?= $stat('Konten mit 2FA', $stats['tfa'] . ' / ' . $stats['total']) ?>
-  <?= $stat('Admins mit 2FA/SSO', $stats['admins_tfa'] . ' / ' . $stats['admins'], $stats['admins_tfa'] < $stats['admins'] ? 'text-amber-600' : '') ?>
-  <?= $stat('Fehlversuche (24 h)', (string) $recentFails, $recentFails > 20 ? 'text-red-600' : '') ?>
-  <?= $stat('Gesperrte Konten', (string) count($locked), $locked ? 'text-red-600' : '') ?>
+  <?= $stat('shield-quarter', 'Konten mit 2FA', $stats['tfa'] . ' / ' . $stats['total']) ?>
+  <?= $stat('user-check', 'Admins mit 2FA/SSO', $stats['admins_tfa'] . ' / ' . $stats['admins'], $stats['admins_tfa'] < $stats['admins'] ? 'text-amber-600' : '') ?>
+  <?= $stat('error', 'Fehlversuche (24 h)', (string) $recentFails, $recentFails > 20 ? 'text-red-600' : '') ?>
+  <?= $stat('lock-alt', 'Gesperrte Konten', (string) count($locked), $locked ? 'text-red-600' : '') ?>
 </div>
 
 <?php if ($locked): ?>
@@ -26,7 +26,7 @@ $stat = static fn (string $l, string $v, string $cls = '') => '<div class="card 
   <p class="mb-4 text-sm text-slate-500 dark:text-neutral-400">Gelten für alle Konten mit lokalem Passwort. Konten mit Einmalanmeldung (SSO) folgen den Regeln des Identitätsanbieters.</p>
   <form method="post" action="<?= e(url('admin/security/policy')) ?>" class="grid gap-4 sm:grid-cols-2">
     <?= Csrf::field() ?>
-    <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="require_2fa_admins" value="1" <?= $s['require_2fa_admins'] === '1' ? 'checked' : '' ?> class="<?= $box ?>"><span><strong>Zwei-Faktor-Authentifizierung für Administratoren vorschreiben.</strong> Administratoren ohne 2FA werden nach der Anmeldung zur Einrichtung geleitet und können nichts anderes tun. <em>Richte zuerst dein eigenes 2FA ein</em> (Einstellungen &rarr; Sicherheit), damit du nicht in der Einrichtung festhängst.</span></label>
+    <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="require_2fa_admins" value="1" <?= $s['require_2fa_admins'] === '1' ? 'checked' : '' ?> class="<?= $box ?>"><span><strong>Zwei-Faktor-Authentifizierung für Administratoren vorschreiben</strong><span class="block text-xs text-slate-500 dark:text-neutral-400">Administratoren ohne 2FA werden nach der Anmeldung zur Einrichtung geleitet und können nichts anderes tun. Richte zuerst dein eigenes 2FA ein (Einstellungen &rarr; Sicherheit), damit du nicht in der Einrichtung festhängst.</span></span></label>
     <div class="sm:col-span-2"><label class="label" for="e2ee-mode">Ende-zu-Ende-Verschlüsselung</label>
       <select id="e2ee-mode" name="e2ee_mode" class="input">
         <?php foreach (['off' => 'Aus (Standard): Nachrichten werden nicht Ende-zu-Ende-verschlüsselt', 'optional' => 'Ein: Alle werden zur Einrichtung aufgefordert, danach wird verschlüsselt', 'required' => 'Ein und erzwungen: Unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen abgelehnt'] as $k => $label): ?>
