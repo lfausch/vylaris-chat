@@ -9,7 +9,7 @@ def sql(q): return subprocess.run(['mysql', '-N', '-B', 'messenger_test', '-e', 
 ok = True; errs = []
 def chk(n, c, i=''):
     global ok; ok &= bool(c); print(('PASS ' if c else 'FAIL ') + n, '' if c else i)
-sql('delete from rate_limits'); sql('update conversations set last_message_id=NULL where last_message_id in (select id from messages where e2ee_epoch>0)'); sql('delete from messages where e2ee_epoch>0'); sql('delete from conversation_keys'); sql('delete from user_keys'); sql("update system_settings set v='optional' where k='e2ee_mode'")
+sql('delete from rate_limits'); sql('update conversations set last_message_id=NULL where last_message_id in (select id from messages where e2ee_epoch>0)'); sql('delete from messages where e2ee_epoch>0'); sql('delete from conversation_keys'); sql('delete from user_keys'); sql("insert into system_settings (k,v,updated_at) values ('e2ee_mode','off',now()) on duplicate key update v='off'")
 DIRECT = sql("select c.id from conversations c join conversation_members a on a.conversation_id=c.id join users ua on ua.id=a.user_id and ua.email='anna@muster.ch' join conversation_members b on b.conversation_id=c.id join users ub on ub.id=b.user_id and ub.email='bob@muster.ch' where c.type='direct' order by c.id limit 1")
 sql(f'update conversations set e2ee_epoch=0 where id={DIRECT}')
 with sync_playwright() as p:
@@ -30,6 +30,10 @@ with sync_playwright() as p:
 
     ca = br.new_context(viewport={'width': 1400, 'height': 900}, accept_downloads=True); cb = br.new_context(viewport={'width': 1400, 'height': 900}, accept_downloads=True)
     a = login(ca, 'anna@muster.ch', 'Sehr-sicher-2026!'); b = login(cb, 'bob@muster.ch', 'Bob-Passwort-2026!')
+    a.wait_for_timeout(1500)
+    chk('Ausgeschaltet: kein Hinweis zur Einrichtung', a.locator('[data-e2ee-banner]').count() == 0)
+    sql("insert into system_settings (k,v,updated_at) values ('e2ee_mode','optional',now()) on duplicate key update v='optional'")
+    a.reload(); a.wait_for_selector('#sidebar'); b.reload(); b.wait_for_selector('#sidebar'); a.wait_for_selector('[data-e2ee-banner=none]')
     chk('Hinweis «noch nicht eingerichtet» sichtbar', a.locator('[data-e2ee-banner=none]').count() == 1)
 
     # 1) Anna richtet ein, schreibt, Bob hat noch nichts eingerichtet
@@ -115,7 +119,7 @@ with sync_playwright() as p:
     sql("insert into system_settings (k,v,updated_at) values ('e2ee_mode','required',now()) on duplicate key update v='required'")
     r = a.evaluate("""async (cid) => { const r = await fetch('/api/conversations/'+cid+'/messages', {method:'POST', headers:{'Content-Type':'application/json','X-CSRF-Token':document.querySelector('meta[name=csrf-token]').content}, body: JSON.stringify({body:'klartext', client_uid: crypto.randomUUID()})}); return r.status; }""", int(DIRECT))
     chk('Klartext im Modus «erzwungen» abgelehnt (422)', r == 422, r)
-    sql("update system_settings set v='optional' where k='e2ee_mode'")
+    sql("insert into system_settings (k,v,updated_at) values ('e2ee_mode','off',now()) on duplicate key update v='off'")
     chk('Keine JavaScript-Fehler', not errs, errs[:3])
     br.close()
 # Aufräumen: andere Tests erwarten Klartext in dieser Unterhaltung

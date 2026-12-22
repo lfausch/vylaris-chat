@@ -36,7 +36,7 @@ Beim ersten Kontakt wird der öffentliche Schlüssel einer Person im Browser gem
 
 ## Betrieb
 
-* **Modus** (Administration > Sicherheit): *Verfügbar* (Standard, Nachrichten werden verschlüsselt, sobald die Person eingerichtet hat), *Erzwungen* (unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen vom Server abgelehnt) oder *Aus*.
+* **Modus** (Administration > Sicherheit): *Aus* (Standard), *Ein* (alle werden per Hinweis zur Einrichtung aufgefordert, Nachrichten werden verschlüsselt, sobald die Person eingerichtet hat) oder *Ein und erzwungen* (unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen vom Server abgelehnt). Wird die Verschlüsselung wieder ausgeschaltet, bleiben bereits verschlüsselte Nachrichten lesbar.
 * **Passphrase vergessen:** Die Person kann unter Einstellungen > Sicherheit ihre Schlüssel mit dem Konto-Passwort zurücksetzen. Frühere verschlüsselte Nachrichten bleiben für sie unlesbar, bis andere Mitglieder wieder freigeben. Die Administration kann Passphrasen weder lesen noch zurücksetzen.
 * **Backup und Wiederherstellung:** Gesichert wird der Chiffretext. Ohne die Passphrasen der Personen bleibt er unlesbar.
 * **Aufbewahrung und Löschung** funktionieren unverändert, Löschen entfernt auch die Anhänge.

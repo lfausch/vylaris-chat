@@ -2,7 +2,7 @@
 
 Ein sicherer, selbst gehosteter Messenger für Unternehmen: Einzel- und Gruppenchats, Dateien, Suche, Benachrichtigungen und eine Administrationsoberfläche. Reines PHP 8.3 mit MySQL/MariaDB, ohne Docker, ohne Node auf dem Server, lauffähig auf klassischem Webhosting.
 
-**Wichtig vorab:** Der Messenger ist **nicht Ende-zu-Ende-verschlüsselt**. Die Übertragung ist per HTTPS geschützt, Nachrichten liegen aber im Klartext in der Datenbank. Siehe [Sicherheit und Grenzen](docs/SECURITY.md).
+**Wichtig vorab:** Die Ende-zu-Ende-Verschlüsselung ist **standardmässig ausgeschaltet** und wird in der Administration aktiviert. Ohne sie ist die Übertragung per HTTPS geschützt, Nachrichten liegen aber im Klartext in der Datenbank. Siehe [Sicherheit und Grenzen](docs/SECURITY.md).
 
 ## Funktionen
 

@@ -29,8 +29,8 @@ $stat = static fn (string $l, string $v, string $cls = '') => '<div class="card 
     <label class="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="require_2fa_admins" value="1" <?= $s['require_2fa_admins'] === '1' ? 'checked' : '' ?> class="<?= $box ?>"><span><strong>Zwei-Faktor-Authentifizierung für Administratoren vorschreiben.</strong> Administratoren ohne 2FA werden nach der Anmeldung zur Einrichtung geleitet und können nichts anderes tun. <em>Richte zuerst dein eigenes 2FA ein</em> (Einstellungen &rarr; Sicherheit), damit du nicht in der Einrichtung festhängst.</span></label>
     <div class="sm:col-span-2"><label class="label" for="e2ee-mode">Ende-zu-Ende-Verschlüsselung</label>
       <select id="e2ee-mode" name="e2ee_mode" class="input">
-        <?php foreach (['optional' => 'Verfügbar: Nachrichten werden verschlüsselt, sobald die Person ihre Verschlüsselung eingerichtet hat (empfohlen für die Einführung)', 'required' => 'Erzwungen: Unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen abgelehnt', 'off' => 'Aus: Nur Verschlüsselung auf dem Transportweg und Ablage auf dem Server'] as $k => $label): ?>
-          <option value="<?= e($k) ?>" <?= ($s['e2ee_mode'] ?? 'optional') === $k ? 'selected' : '' ?>><?= e($label) ?></option>
+        <?php foreach (['off' => 'Aus (Standard): Nachrichten werden nicht Ende-zu-Ende-verschlüsselt', 'optional' => 'Ein: Alle werden zur Einrichtung aufgefordert, danach wird verschlüsselt', 'required' => 'Ein und erzwungen: Unverschlüsselte Nachrichten werden in geeigneten Unterhaltungen abgelehnt'] as $k => $label): ?>
+          <option value="<?= e($k) ?>" <?= ($s['e2ee_mode'] ?? 'off') === $k ? 'selected' : '' ?>><?= e($label) ?></option>
         <?php endforeach; ?>
       </select>
       <p class="mt-1 text-xs text-slate-500 dark:text-neutral-400">Bei Ende-zu-Ende-Verschlüsselung kann auch die Administration keine Nachrichten und Dateien lesen. Link-Vorschauen, KI-Assistent und Videokonferenz-Chat sind ausgenommen und werden im Chat entsprechend gekennzeichnet.</p></div>

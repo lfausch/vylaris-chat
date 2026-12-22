@@ -19,7 +19,7 @@ final class E2ee
     public static function mode(): string
     {
         $m = Settings::get('e2ee_mode');
-        return in_array($m, self::MODES, true) ? $m : 'optional';
+        return in_array($m, self::MODES, true) ? $m : 'off';
     }
 
     public static function enabled(): bool

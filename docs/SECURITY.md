@@ -30,7 +30,7 @@ Administratoren sehen **keine** privaten Nachrichten. Sie verwalten Konten, Grup
 
 ## Ende-zu-Ende-Verschlüsselung
 
-Ab Version 2.5.0 werden Nachrichten, Anhänge, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen **im Browser verschlüsselt**. Der Server, die Administration und wer die Datenbank liest, sehen nur Chiffretext. Die technische Beschreibung steht in `docs/ENCRYPTION.md`.
+Ab Version 2.5.0 kann die Administration die Verschlüsselung einschalten (standardmässig aus). Dann werden Nachrichten, Anhänge, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen **im Browser verschlüsselt**, sobald die Person ihre Verschlüsselung eingerichtet hat. Der Server, die Administration und wer die Datenbank liest, sehen nur Chiffretext. Die technische Beschreibung steht in `docs/ENCRYPTION.md`.
 
 **Ausnahmen (ausdrücklich nicht Ende-zu-Ende-verschlüsselt, in der Oberfläche gekennzeichnet):**
 

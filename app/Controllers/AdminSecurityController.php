@@ -81,8 +81,8 @@ final class AdminSecurityController extends Controller
     {
         $admin = $this->user();
         Settings::set('require_2fa_admins', $r->str('require_2fa_admins') === '1' ? '1' : '0');
-        $mode = $r->str('e2ee_mode', 'optional', 10);
-        Settings::set('e2ee_mode', in_array($mode, \App\Services\E2ee::MODES, true) ? $mode : 'optional');
+        $mode = $r->str('e2ee_mode', 'off', 10);
+        Settings::set('e2ee_mode', in_array($mode, \App\Services\E2ee::MODES, true) ? $mode : 'off');
         Settings::set('password_max_age_days', (string) max(0, min(1095, (int) $r->str('password_max_age_days', '0', 5))));
         Settings::set('lockout_attempts', (string) max(3, min(20, (int) $r->str('lockout_attempts', '8', 3))));
         Settings::set('lockout_minutes', (string) max(1, min(1440, (int) $r->str('lockout_minutes', '15', 5))));

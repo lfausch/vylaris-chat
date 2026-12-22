@@ -43,7 +43,7 @@ final class Settings
         'privacy_updated_at' => '',
         'selftest_last' => '',
         'require_2fa_admins' => '0',
-        'e2ee_mode' => 'optional',
+        'e2ee_mode' => 'off',
         'password_max_age_days' => '0',
         'lockout_attempts' => '8',
         'lockout_minutes' => '15',

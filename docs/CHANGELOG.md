@@ -6,7 +6,7 @@
 
 * **Ende-zu-Ende-Verschlüsselung:** Nachrichten, Dateien, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen werden im Browser verschlüsselt. Server, Administration und Datenbankzugriff sehen nur Chiffretext. Eigene Passphrase, Sicherheitsnummern zum Vergleichen, automatische Schlüsselfreigabe für später einrichtende Mitglieder und Schlüsselerneuerung beim Austritt von Mitgliedern. Aufbau siehe `docs/ENCRYPTION.md`.
 * **Ausnahmen mit Hinweis:** Link-Vorschauen, Unterhaltungen mit dem KI-Assistenten und der Chat in Videokonferenzen sind nicht Ende-zu-Ende-verschlüsselt und im Chat entsprechend gekennzeichnet. Umfragen, Termine und Systemmeldungen bleiben lesbar.
-* **Administration:** Neue Einstellung «Ende-zu-Ende-Verschlüsselung» (verfügbar, erzwungen oder aus). Gemeldete verschlüsselte Nachrichten sind für die Administration nicht einsehbar.
+* **Administration:** Neue Einstellung «Ende-zu-Ende-Verschlüsselung» (aus, ein oder ein und erzwungen; Standard ist aus). Gemeldete verschlüsselte Nachrichten sind für die Administration nicht einsehbar.
 * **Suche:** Verschlüsselte Nachrichten finden sich nur aus den auf dem Gerät geladenen Verläufen. Die lokale Offline-Kopie enthält sie nur als Chiffretext.
 
 ## 2.4.0 – Update-Kanäle und neue Update-Seite

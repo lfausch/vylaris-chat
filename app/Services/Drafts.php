@@ -25,7 +25,7 @@ final class Drafts
         if (!$encrypted && mb_strlen($body) > Messages::MAX_BODY) {
             throw new HttpException(422, 'Der Entwurf ist zu lang.');
         }
-        if (!$encrypted && trim($body) !== '' && (int) (Chat::conversation($conversationId)['e2ee_epoch'] ?? 0) > 0 && E2ee::eligible($conversationId)) {
+        if (!$encrypted && trim($body) !== '' && E2ee::enabled() && (int) (Chat::conversation($conversationId)['e2ee_epoch'] ?? 0) > 0 && E2ee::eligible($conversationId)) {
             throw new HttpException(422, 'Entwürfe in verschlüsselten Unterhaltungen müssen verschlüsselt gespeichert werden.');
         }
         $device = preg_match('/^[A-Za-z0-9]{6,12}$/', $device) ? $device : '';
