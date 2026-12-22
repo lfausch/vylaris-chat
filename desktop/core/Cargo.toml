@@ -16,6 +16,7 @@ base64 = "0.22"
 rand = "0.8"
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
+scraper = "0.23"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Security_Cryptography", "Win32_System_Memory"] }

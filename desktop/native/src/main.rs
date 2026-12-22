@@ -1,10 +1,15 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod media;
+mod pages;
 mod platform;
+mod rich;
 mod view;
 mod worker;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Sender};
+use std::sync::Arc;
 
 use slint::{ComponentHandle, ModelRc, Weak};
 use worker::Cmd;
@@ -33,11 +38,12 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let (tx, rx) = channel::<Cmd>();
-    worker::spawn(app.as_weak(), tx.clone(), rx);
+    let cancel_browser = Arc::new(AtomicBool::new(false));
+    worker::spawn(app.as_weak(), cancel_browser.clone(), rx);
     let _ = tx.send(Cmd::Start);
 
     fn post(tx: &Sender<Cmd>, win: &Weak<AppWindow>, cmd: Cmd) {
-        if let Some(w) = win.upgrade() {
+        if let Some(w) = win.upgrade().filter(|_| !cmd.quiet()) {
             w.set_busy(true);
             w.set_error("".into());
         }
@@ -64,20 +70,33 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_item, |id| Cmd::Item(id.into()));
     on!(on_cancel_context, | | Cmd::CancelContext);
 
-    let (t, w) = (tx.clone(), app.as_weak());
-    app.on_submit(move || {
-        if let Some(a) = w.upgrade() {
-            let fields = [a.get_field1().into(), a.get_field2().into(), a.get_field3().into()];
-            post(&t, &w, Cmd::Submit(fields));
-        }
-    });
     let w = app.as_weak();
     app.on_close_sheet(move || {
         if let Some(a) = w.upgrade() {
             a.set_sheet_open(false);
-            view::clear_fields(&a);
         }
     });
+    on!(on_block_changed, |i, v| Cmd::BlockChanged(i as usize, v.into()));
+    on!(on_block_pressed, |i| Cmd::BlockPressed(i as usize));
+    on!(on_page_close, | | Cmd::PageBack);
+    on!(on_page_quit, | | Cmd::PageQuit);
+    on!(on_draft_edited, |t| Cmd::Draft(t.into()));
+    on!(on_suggestion, |n| Cmd::Suggestion(n.into()));
+    on!(on_record, | | Cmd::Record);
+    on!(on_play, |id| Cmd::Play(i64::from(id)));
+    on!(on_open_picture, |id| Cmd::OpenPicture(i64::from(id)));
+    on!(on_browser_login, |s| Cmd::BrowserLogin(s.into()));
+    on!(on_forgot, |s| Cmd::Public(s.into(), "forgot"));
+    on!(on_register, |s| Cmd::Public(s.into(), "register"));
+    on!(on_privacy, |s| Cmd::Public(s.into(), "privacy"));
+    on!(on_notifications, | | Cmd::Notifications);
+    on!(on_copy_selection, | | Cmd::Selection("copy"));
+    on!(on_forward_selection, | | Cmd::Selection("forward"));
+    on!(on_delete_selection, | | Cmd::Selection("delete"));
+    on!(on_bookmark_selection, | | Cmd::Selection("bookmark"));
+    on!(on_end_selection, | | Cmd::Selection("end"));
+    app.on_open_link(|url| pages::open_external(&url));
+    app.on_cancel_browser(move || cancel_browser.store(true, Ordering::Relaxed));
     let w = app.as_weak();
     app.on_open_unlock(move || {
         if let Some(a) = w.upgrade() {

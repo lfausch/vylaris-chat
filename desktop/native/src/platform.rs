@@ -1,4 +1,6 @@
 //! Betriebssystem-Besonderheiten: nur eine Instanz, Neustart, Installation unter Linux.
+#[cfg(windows)]
+use std::os::windows::process::CommandExt;
 use std::path::PathBuf;
 
 #[cfg(windows)]
@@ -70,4 +72,20 @@ pub fn handle_install_args(args: &[String]) -> bool {
 #[cfg(windows)]
 pub fn handle_install_args(_: &[String]) -> bool {
     false
+}
+
+/// Folgt das System dem dunklen Farbschema?
+pub fn system_dark() -> bool {
+    #[cfg(windows)]
+    let out = std::process::Command::new("reg")
+        .args(["query", r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "/v", "AppsUseLightTheme"])
+        .creation_flags(0x0800_0000)
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().ends_with("0x0"));
+    #[cfg(not(windows))]
+    let out = std::process::Command::new("gsettings")
+        .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("dark"));
+    out.unwrap_or(false)
 }

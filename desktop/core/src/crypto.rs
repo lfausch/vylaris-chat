@@ -148,6 +148,23 @@ pub fn wrap_private(passphrase: &str, der: &[u8]) -> Res<String> {
     Ok(json!({ "v": 1, "n": 600_000, "s": b64(&salt), "i": b64(&iv), "c": b64(&ct) }).to_string())
 }
 
+/// Entwurf im Format `e2ee1:<Epoche>:<Base64>`, lesbar nur mit dem Unterhaltungsschlüssel.
+pub fn encrypt_draft(key: &Key, cid: i64, epoch: i64, me: i64, text: &str) -> Res<String> {
+    let iv = random::<12>();
+    let mut out = iv.to_vec();
+    out.extend(seal(key, &iv, &format!("vl1d|{cid}|{epoch}|{me}"), text.as_bytes())?);
+    Ok(format!("e2ee1:{epoch}:{}", b64(&out)))
+}
+
+pub fn decrypt_draft(key: &Key, cid: i64, epoch: i64, me: i64, data: &str) -> Res<String> {
+    let raw = unb64(data)?;
+    if raw.len() < 29 {
+        return Err("Der Entwurf ist beschädigt.".into());
+    }
+    let plain = open(key, &raw[..12], &format!("vl1d|{cid}|{epoch}|{me}"), &raw[12..])?;
+    String::from_utf8(plain).map_err(|_| "Der Entwurf ist beschädigt.".into())
+}
+
 /// Sicherheitsnummer wie in der Webversion.
 pub fn fingerprint(public: &str) -> Res<String> {
     let d = Sha256::digest(unb64(public)?);

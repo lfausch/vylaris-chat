@@ -1,19 +1,24 @@
-import { LineEdit, ScrollView, AboutSlint } from "std-widgets.slint";
+import { LineEdit, ScrollView, AboutSlint, CheckBox, ComboBox, TextEdit, Palette } from "std-widgets.slint";
 import "../../assets/boxicons.ttf";
 import "../../assets/DejaVuSans.ttf";
+import "../../assets/DejaVuSans-Bold.ttf";
 
-export struct Conv { id: int, name: string, preview: string, unread: int, initial: string }
-export struct Msg { id: int, sender: string, text: string, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string }
+export struct Conv { id: int, name: string, preview: string, unread: int, initial: string, avatar: image, has-avatar: bool, presence: int }
+export struct Msg { id: int, sender: string, text: string, rich: styled-text, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string, picture: image, has-picture: bool, voice: string, link: string, link-url: string }
 export struct Action { id: string, label: string }
 export struct Item { id: string, label: string, sub: string }
+export struct Block { kind: string, label: string, value: string, checked: bool, secret: bool, danger: bool, options: [string], selected: int, picture: image }
 
-global C {
-    out property <color> accent: #2f6fed;
-    out property <color> ink: #121826;
-    out property <color> muted: #667085;
-    out property <color> bg: #f6f7fa;
-    out property <color> line: #e2e6ed;
-    out property <color> danger: #d92d20;
+export global C {
+    in-out property <bool> dark;
+    in-out property <color> accent: #2f6fed;
+    out property <color> ink: root.dark ? #e6e9ef : #121826;
+    out property <color> muted: root.dark ? #9aa4b8 : #667085;
+    out property <color> bg: root.dark ? #0f131b : #f6f7fa;
+    out property <color> panel: root.dark ? #171c26 : white;
+    out property <color> own: root.dark ? #223457 : #dbe7fd;
+    out property <color> line: root.dark ? #2a3242 : #e2e6ed;
+    out property <color> danger: root.dark ? #f97066 : #d92d20;
 }
 
 component Icon inherits Text {
@@ -21,6 +26,20 @@ component Icon inherits Text {
     font-size: 20px;
     horizontal-alignment: center;
     vertical-alignment: center;
+}
+
+component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <bool> enabled: true;
+    in property <bool> active;
+    callback clicked;
+    width: 38px;
+    height: 38px;
+    border-radius: 8px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: root.active ? C.danger : ib.has-hover ? C.bg : transparent;
+    Icon { text: root.icon; color: root.active ? white : C.muted; }
+    ib := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 // Eigener Knopf: Hover ja, keine Klick-Animation.
@@ -35,15 +54,21 @@ component Btn inherits Rectangle {
     border-width: root.primary ? 0px : 1px;
     border-color: C.line;
     opacity: root.enabled ? 1 : 0.5;
-    background: root.primary ? (ta.has-hover ? C.accent.brighter(10%) : C.accent) : (ta.has-hover ? C.bg : white);
+    background: root.primary ? (ta.has-hover ? C.accent.brighter(10%) : C.accent) : (ta.has-hover ? C.bg : C.panel);
     label := Text { text: root.text; color: root.primary ? white : C.ink; vertical-alignment: center; horizontal-alignment: center; }
     ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component LinkText inherits Text {
+    callback clicked;
+    color: C.accent;
+    TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
 component Card inherits Rectangle {
     width: 380px;
     height: inner.preferred-height;
-    background: white;
+    background: C.panel;
     border-radius: 16px;
     drop-shadow-blur: 32px;
     drop-shadow-color: #10182830;
@@ -61,6 +86,8 @@ export component AppWindow inherits Window {
     min-width: 720px;
     min-height: 480px;
     background: C.bg;
+    in property <bool> dark;
+    changed dark => { C.dark = root.dark; Palette.color-scheme = root.dark ? ColorScheme.dark : ColorScheme.light; }
 
     in property <string> screen: "login";
     in property <string> error;
@@ -102,6 +129,40 @@ export component AppWindow inherits Window {
     callback restart();
     in-out property <string> server;
     in-out property <string> draft;
+    in property <bool> page-open;
+    in property <bool> page-back;
+    in property <string> page-title;
+    in property <string> page-note;
+    in property <int> page-serial;
+    in property <[Block]> blocks;
+    in property <string> typing;
+    in property <bool> recording;
+    in property <bool> selecting;
+    in property <bool> enter-sends: true;
+    in property <bool> waiting-browser;
+    callback cancel-browser();
+    callback copy-selection();
+    callback forward-selection();
+    callback delete-selection();
+    callback bookmark-selection();
+    callback end-selection();
+    callback notifications();
+    in property <int> unread-notifications;
+    callback block-changed(int, string);
+    callback block-pressed(int);
+    callback page-close();
+    callback page-quit();
+    callback draft-edited(string);
+    callback record();
+    callback browser-login(string);
+    callback forgot(string);
+    callback register(string);
+    callback privacy(string);
+    callback open-link(string);
+    callback play(int);
+    callback open-picture(int);
+    in property <[Item]> suggestions;
+    callback suggestion(string);
     property <string> email;
     property <string> password;
     property <string> code;
@@ -125,6 +186,15 @@ export component AppWindow inherits Window {
             LineEdit { placeholder-text: "Passwort"; input-type: InputType.password; text <=> root.password; accepted => { root.login(root.server, root.email, root.password); } }
             if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
             Btn { text: root.busy ? "Bitte warten" : "Anmelden"; enabled: !root.busy; clicked => { root.login(root.server, root.email, root.password); } }
+            Btn { text: "Im Browser anmelden (Single Sign-on)"; primary: false; enabled: !root.busy; clicked => { root.browser-login(root.server); } }
+            if root.waiting-browser: Btn { text: "Warten auf den Browser. Abbrechen"; primary: false; clicked => { root.cancel-browser(); } }
+            HorizontalLayout {
+                spacing: 16px;
+                alignment: center;
+                LinkText { text: "Passwort vergessen"; clicked => { root.forgot(root.server); } }
+                LinkText { text: "Registrieren"; clicked => { root.register(root.server); } }
+                LinkText { text: "Datenschutz"; clicked => { root.privacy(root.server); } }
+            }
         }
         if screen == "code": Card {
             Text { text: "Bestätigungscode"; font-size: 22px; color: C.ink; }
@@ -146,12 +216,14 @@ export component AppWindow inherits Window {
     if screen == "main": HorizontalLayout {
         Rectangle {
             width: 300px;
-            background: white;
+            background: C.panel;
             VerticalLayout {
                 HorizontalLayout {
                     padding: 14px;
                     spacing: 6px;
                     Text { text: "Chats"; font-size: 20px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; }
+                    if root.unread-notifications > 0: Text { text: root.unread-notifications; color: C.accent; vertical-alignment: center; }
+                    IconBtn { icon: "\u{e9d2}"; clicked => { root.notifications(); } }
                     Rectangle {
                         width: 34px; height: 34px; border-radius: 8px;
                         background: menu-ta.has-hover ? C.bg : transparent;
@@ -184,6 +256,13 @@ export component AppWindow inherits Window {
                                 Rectangle {
                                     width: 40px; height: 40px; border-radius: 20px; background: C.accent;
                                     Text { text: c.initial; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                                    if c.has-avatar: Rectangle { border-radius: 20px; clip: true; Image { source: c.avatar; width: 100%; height: 100%; image-fit: cover; } }
+                                    // Präsenz: 1 online, 2 abwesend
+                                    if c.presence > 0: Rectangle {
+                                        x: 28px; y: 28px; width: 12px; height: 12px; border-radius: 6px;
+                                        border-width: 2px; border-color: C.panel;
+                                        background: c.presence == 1 ? #12b76a : #f79009;
+                                    }
                                 }
                                 VerticalLayout {
                                     alignment: center;
@@ -208,11 +287,16 @@ export component AppWindow inherits Window {
         VerticalLayout {
             Rectangle {
                 height: 62px;
-                background: white;
+                background: C.panel;
                 HorizontalLayout {
                     padding: 14px;
                     spacing: 10px;
-                    Text { text: root.current == 0 ? "Wähle links einen Chat" : root.current-name; font-size: 17px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: root.current == 0 ? "Wähle links einen Chat" : root.current-name; font-size: 17px; color: C.ink; overflow: elide; }
+                        if root.typing != "": Text { text: root.typing; font-size: 12px; color: C.muted; overflow: elide; }
+                    }
                     if root.locked: Btn { text: "Entsperren"; primary: false; clicked => { root.open-unlock(); } }
                     if root.current != 0: Btn { text: "Optionen"; primary: false; clicked => { root.chat-menu(); } }
                 }
@@ -230,10 +314,10 @@ export component AppWindow inherits Window {
                         alignment: m.system ? center : m.own ? end : start;
                         if m.system: Text { text: m.text; color: C.muted; font-size: 12px; }
                         if !m.system: Rectangle {
-                            width: min(560px, max(180px, probe.preferred-width + 28px), scroll.visible-width - 80px);
+                            width: min(560px, max(180px, probe.preferred-width + 28px, m.has-picture ? 340px : 0px, m.voice != "" ? 260px : 0px, m.link != "" ? 360px : 0px), scroll.visible-width - 80px);
                             height: bubble.preferred-height;
                             border-radius: 14px;
-                            background: m.own ? #dbe7fd : white;
+                            background: m.own ? C.own : C.panel;
                             border-width: root.selected == m.id ? 2px : 0px;
                             border-color: C.accent;
                             TouchArea { clicked => { root.select-message(m.id); } }
@@ -245,7 +329,25 @@ export component AppWindow inherits Window {
                                 spacing: 3px;
                                 if !m.own: Text { text: m.sender; color: C.accent; font-size: 12px; }
                                 if m.quote != "": Text { text: m.quote; color: C.muted; font-size: 12px; overflow: elide; }
-                                Text { text: m.text; color: C.ink; wrap: word-wrap; }
+                                if m.text != "": StyledText { text: m.rich; default-color: C.ink; link-color: C.accent; link-clicked(u) => { root.open-link(u); } }
+                                if m.has-picture: Image {
+                                    source: m.picture;
+                                    height: min(260px, self.source.height * 1px);
+                                    image-fit: contain;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.open-picture(m.id); } }
+                                }
+                                if m.voice != "": HorizontalLayout {
+                                    alignment: start;
+                                    Btn { text: m.voice; primary: false; clicked => { root.play(m.id); } }
+                                }
+                                if m.link != "": Rectangle {
+                                    border-radius: 8px;
+                                    border-width: 1px;
+                                    border-color: C.line;
+                                    height: preview.preferred-height;
+                                    TouchArea { mouse-cursor: pointer; clicked => { root.open-link(m.link-url); } }
+                                    preview := VerticalLayout { padding: 8px; Text { text: m.link; color: C.muted; font-size: 12px; wrap: word-wrap; } }
+                                }
                                 if m.extra != "": Text { text: m.extra; color: C.muted; font-size: 12px; wrap: word-wrap; }
                                 HorizontalLayout {
                                     alignment: end;
@@ -266,25 +368,127 @@ export component AppWindow inherits Window {
                     for a in root.actions: Btn { text: a.label; primary: false; clicked => { root.action(a.id); } }
                 }
             }
+            if root.selecting: HorizontalLayout {
+                padding: 6px; spacing: 6px; alignment: center;
+                Btn { text: "Kopieren"; primary: false; clicked => { root.copy-selection(); } }
+                Btn { text: "Lesezeichen"; primary: false; clicked => { root.bookmark-selection(); } }
+                Btn { text: "Weiterleiten"; primary: false; clicked => { root.forward-selection(); } }
+                Btn { text: "Löschen"; primary: false; clicked => { root.delete-selection(); } }
+                Btn { text: "Fertig"; clicked => { root.end-selection(); } }
+            }
+            for sug in root.suggestions: HorizontalLayout {
+                padding-left: 16px;
+                alignment: start;
+                Btn { text: sug.label; primary: false; clicked => { root.suggestion(sug.id); } }
+            }
             if root.context != "": HorizontalLayout {
                 padding-left: 16px; padding-right: 16px; spacing: 8px;
                 Text { text: root.context; color: C.accent; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
                 Btn { text: "Abbrechen"; primary: false; clicked => { root.cancel-context(); } }
             }
             Rectangle {
-                height: 64px;
-                background: white;
+                height: 84px;
+                background: C.panel;
                 HorizontalLayout {
                     padding: 12px;
                     spacing: 10px;
-                    Btn { text: "Datei"; primary: false; enabled: root.current != 0 && !root.busy; clicked => { root.attach(); } }
-                    LineEdit {
+                    IconBtn { icon: "\u{ebaa}"; enabled: root.current != 0 && !root.busy; clicked => { root.attach(); } }
+                    IconBtn { icon: root.recording ? "\u{ec2b}" : "\u{eb89}"; active: root.recording; enabled: root.current != 0 && !root.busy; clicked => { root.record(); } }
+                    TextEdit {
                         placeholder-text: "Nachricht schreiben";
                         enabled: root.current != 0;
+                        wrap: word-wrap;
+                        horizontal-stretch: 1;
                         text <=> root.draft;
-                        accepted => { root.send(root.draft); }
+                        edited(t) => { root.draft-edited(t); }
+                        key-pressed(event) => {
+                            // Umschalt+Eingabe fügt immer eine neue Zeile ein.
+                            if (event.text == Key.Return && root.enter-sends && !event.modifiers.shift) {
+                                root.send(root.draft);
+                                return accept;
+                            }
+                            if (event.text == Key.Return && !root.enter-sends && event.modifiers.control) {
+                                root.send(root.draft);
+                                return accept;
+                            }
+                            return reject;
+                        }
                     }
                     Btn { text: "Senden"; enabled: root.current != 0 && !root.busy; clicked => { root.send(root.draft); } }
+                }
+            }
+        }
+    }
+
+    if root.page-open: Rectangle {
+        background: C.bg;
+        TouchArea { }
+        VerticalLayout {
+            Rectangle {
+                height: 62px;
+                background: C.panel;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    if root.page-back: Btn { text: "Zurück"; primary: false; clicked => { root.page-close(); } }
+                    Text { text: root.page-title; font-size: 17px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    Btn { text: "Schliessen"; primary: false; clicked => { root.page-quit(); } }
+                }
+            }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; horizontal-alignment: center; }
+            if root.page-note != "": Text { text: root.page-note; color: C.accent; wrap: word-wrap; horizontal-alignment: center; }
+            if root.busy: Text { text: "Bitte warten"; color: C.muted; horizontal-alignment: center; }
+            ScrollView {
+                content-width: self.visible-width;
+                property <int> serial: root.page-serial;
+                changed serial => { self.content-y = 0px; }
+                VerticalLayout {
+                    alignment: start;
+                    padding: 16px;
+                    HorizontalLayout {
+                        alignment: center;
+                        VerticalLayout {
+                            width: min(680px, root.width - 56px);
+                            spacing: 8px;
+                            alignment: start;
+                            for b[i] in root.blocks: VerticalLayout {
+                                if b.kind == "heading": Text { text: b.label; font-size: 17px; color: C.ink; wrap: word-wrap; }
+                                if b.kind == "text": Text { text: b.label; color: C.ink; wrap: word-wrap; }
+                                if b.kind == "code": TextInput { text: b.label; color: C.ink; read-only: true; wrap: word-wrap; single-line: false; }
+                                if b.kind == "link": HorizontalLayout { alignment: start; Btn { text: b.label; primary: false; clicked => { root.block-pressed(i); } } }
+                                if b.kind == "button": HorizontalLayout {
+                                    alignment: start;
+                                    Btn { text: b.label; primary: !b.danger; enabled: !root.busy; clicked => { root.block-pressed(i); } }
+                                }
+                                if b.kind == "field": VerticalLayout {
+                                    spacing: 3px;
+                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
+                                    LineEdit { text: b.value; input-type: b.secret ? InputType.password : InputType.text; edited(t) => { root.block-changed(i, t); } }
+                                }
+                                if b.kind == "area": VerticalLayout {
+                                    spacing: 3px;
+                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
+                                    TextEdit { height: 110px; text: b.value; wrap: word-wrap; edited(t) => { root.block-changed(i, t); } }
+                                }
+                                if b.kind == "check": HorizontalLayout {
+                                    spacing: 8px;
+                                    CheckBox { checked: b.checked; toggled => { root.block-changed(i, self.checked ? "1" : "0"); } }
+                                    Text { text: b.label; color: C.ink; wrap: word-wrap; vertical-alignment: center; horizontal-stretch: 1; }
+                                }
+                                if b.kind == "select": VerticalLayout {
+                                    spacing: 3px;
+                                    Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; }
+                                    ComboBox { model: b.options; current-index: b.selected; selected => { root.block-changed(i, self.current-index); } }
+                                }
+                                if b.kind == "file": HorizontalLayout {
+                                    spacing: 8px;
+                                    Btn { text: "Datei wählen"; primary: false; clicked => { root.block-pressed(i); } }
+                                    Text { text: b.value == "" ? b.label : b.value; color: C.muted; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                }
+                                if b.kind == "qr": HorizontalLayout { alignment: center; Image { source: b.picture; width: 240px; height: 240px; } }
+                            }
+                        }
+                    }
                 }
             }
         }

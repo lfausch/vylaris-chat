@@ -8,6 +8,14 @@ use serde_json::{json, Value};
 
 use crate::crypto::{self, Key, Res};
 
+/// Ergebnis eines Seitenaufrufs: eine Seite oder eine Datei zum Speichern.
+pub const GATE: &str = "einrichtung:";
+
+pub enum Fetched {
+    Page(crate::web::Page),
+    File(String, Vec<u8>),
+}
+
 pub enum Login {
     Ok,
     NeedsCode,
@@ -23,6 +31,16 @@ pub struct Conversation {
     pub muted: bool,
     pub pinned: bool,
     pub archived: bool,
+    pub muted_until: String,
+    pub role: String,
+    pub has_ai: bool,
+    pub ai_context: String,
+    pub description: String,
+    /// Gegenüber im Einzelchat (0 bei Gruppen).
+    pub other_id: i64,
+    pub presence: String,
+    /// Pfad des Bildes, falls eines hinterlegt ist.
+    pub avatar: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -31,6 +49,9 @@ pub struct Attachment {
     pub name: String,
     /// Dateischlüssel bei verschlüsselten Anhängen.
     pub key: Option<String>,
+    pub mime: String,
+    pub voice: bool,
+    pub duration_ms: u64,
     /// Ursprünglicher Eintrag im verschlüsselten Inhalt (für das Bearbeiten).
     pub raw: Value,
 }
@@ -48,6 +69,7 @@ pub struct Message {
     pub encrypted: bool,
     pub edited: bool,
     pub attachments: Vec<Attachment>,
+    pub sender_id: i64,
     /// Die vollständige Serverantwort (Reaktionen, Umfrage, Termin, Thread, Antwortbezug).
     pub data: Value,
 }
@@ -60,6 +82,8 @@ pub struct Client {
     pub me: i64,
     pub my_name: String,
     pub cursor: i64,
+    /// Wer gerade in der offenen Unterhaltung tippt (Stand des letzten Abrufs).
+    pub typing: Vec<String>,
     secret: Option<SecretKey>,
     keys: HashMap<(i64, i64), Key>,
     wraps: HashMap<(i64, i64), String>,
@@ -88,7 +112,7 @@ impl Client {
             .timeout(Duration::from_secs(120))
             .user_agent(if cfg!(windows) { "VylarisChat-Native/1.0 (Windows)" } else { "VylarisChat-Native/1.0 (Linux)" })
             .build();
-        Ok(Self { agent, base, cookies: BTreeMap::new(), csrf: String::new(), me: 0, my_name: String::new(), cursor: 0, secret: None, keys: HashMap::new(), wraps: HashMap::new(), pins_file })
+        Ok(Self { agent, base, cookies: BTreeMap::new(), csrf: String::new(), me: 0, my_name: String::new(), cursor: 0, typing: Vec::new(), secret: None, keys: HashMap::new(), wraps: HashMap::new(), pins_file })
     }
 
     // ------------------------------------------------------------------ HTTP
@@ -199,8 +223,11 @@ impl Client {
     fn finish_login(&mut self) -> Res<()> {
         let (status, location, html) = self.page("", None)?;
         if status != 200 {
-            return Err(if location.contains("password-change") || location.contains("security/2fa") {
-                "Bitte schliesse zuerst im Browser die verlangte Einrichtung ab (neues Passwort oder 2FA).".into()
+            // Pflichtschritt: die App zeigt die verlangte Seite an.
+            return Err(if location.contains("password-change") {
+                format!("{GATE}password-change")
+            } else if location.contains("security/2fa") {
+                format!("{GATE}security/2fa")
             } else {
                 "Bitte melde dich an.".into()
             });
@@ -220,6 +247,116 @@ impl Client {
         self.secret = None;
         self.keys.clear();
         self.wraps.clear();
+    }
+
+    // ---------------------------------------------------------------- Seiten
+
+    /// Pfad auf diesem Server (ohne führenden Schrägstrich) oder None für fremde Ziele.
+    pub fn local_path(&self, href: &str) -> Option<String> {
+        if let Some(rest) = href.strip_prefix(&self.base) {
+            return Some(rest.to_string());
+        }
+        if href.contains("://") || href.starts_with("//") || href.starts_with("mailto:") {
+            return None;
+        }
+        // Die Basisadresse kann ein Unterverzeichnis enthalten.
+        let base_path = self.base.splitn(4, '/').nth(3).unwrap_or("").trim_end_matches('/');
+        let href = href.trim_start_matches('/');
+        Some(href.strip_prefix(base_path).unwrap_or(href).trim_start_matches('/').to_string())
+    }
+
+    fn receive(&mut self, result: Result<ureq::Response, ureq::Error>) -> Res<Fetched> {
+        let mut res = self.finish(result)?;
+        for _ in 0..5 {
+            if !(300..400).contains(&res.status()) {
+                break;
+            }
+            let target = res.header("location").unwrap_or("").to_string();
+            let path = self.local_path(&target).ok_or("Der Server leitet auf eine fremde Adresse um.")?;
+            let next = self.request("GET", &path).call();
+            res = self.finish(next)?;
+        }
+        let status = res.status();
+        let kind = res.header("content-type").unwrap_or("").to_ascii_lowercase();
+        let disposition = res.header("content-disposition").unwrap_or("").to_string();
+        if status == 200 && (disposition.starts_with("attachment") || !kind.starts_with("text/html")) && !kind.contains("json") {
+            let name = disposition.split("filename=").nth(1).map(|n| n.trim_matches(['"', ' ', ';'])).unwrap_or("download").to_string();
+            let mut data = Vec::new();
+            res.into_reader().take(2 << 30).read_to_end(&mut data).map_err(net)?;
+            return Ok(Fetched::File(name, data));
+        }
+        if kind.contains("json") {
+            return Self::json_response(res).map(|v| {
+                let mut p = crate::web::Page::new("Ergebnis");
+                p.text(v["message"].as_str().unwrap_or("Erledigt."));
+                Fetched::Page(p)
+            });
+        }
+        let page = crate::web::parse(&res.into_string().map_err(net)?);
+        if page.blocks.is_empty() {
+            return Err(format!("Die Seite konnte nicht angezeigt werden (Status {status})."));
+        }
+        Ok(Fetched::Page(page))
+    }
+
+    pub fn open_page(&mut self, path: &str) -> Res<Fetched> {
+        let result = self.request("GET", path).call();
+        self.receive(result)
+    }
+
+    pub fn submit_page(&mut self, s: &crate::web::Submission) -> Res<Fetched> {
+        let path = self.local_path(&s.action).ok_or("Das Formular zeigt auf eine fremde Adresse.")?;
+        if !s.post {
+            let mut req = self.request("GET", &path);
+            for (k, v) in &s.fields {
+                req = req.query(k, v);
+            }
+            let result = req.call();
+            return self.receive(result);
+        }
+        let result = if s.multipart {
+            let mut files = Vec::new();
+            for (field, file) in &s.files {
+                let data = std::fs::read(file).map_err(|e| format!("Die Datei ist nicht lesbar ({e})."))?;
+                let name = std::path::Path::new(file).file_name().map(|n| n.to_string_lossy().replace(['"', '\r', '\n'], "")).unwrap_or_default();
+                files.push((field.clone(), name, data));
+            }
+            let parts: Vec<(&str, &str, &str, &[u8])> = files.iter().map(|(f, n, d)| (f.as_str(), n.as_str(), mime_of(n), d.as_slice())).collect();
+            let (content_type, body) = multipart(&s.fields, &parts);
+            self.request("POST", &path).set("Content-Type", &content_type).send_bytes(&body)
+        } else {
+            let pairs: Vec<(&str, &str)> = s.fields.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
+            self.request("POST", &path).send_form(&pairs)
+        };
+        self.receive(result)
+    }
+
+    /// Geschützte Datei (Avatar, Vorschaubild, Export) laden.
+    pub fn bytes(&mut self, path: &str) -> Res<Vec<u8>> {
+        let result = self.request("GET", path).call();
+        let res = self.finish(result)?;
+        if res.status() != 200 {
+            return Err("Die Datei konnte nicht geladen werden.".into());
+        }
+        let mut data = Vec::new();
+        res.into_reader().take(1 << 30).read_to_end(&mut data).map_err(net)?;
+        Ok(data)
+    }
+
+    /// Bild oder andere Datei als Formularfeld `file` hochladen (Profil- und Gruppenbild).
+    pub fn upload_form(&mut self, path: &str, fields: &[(String, String)], name: &str, data: &[u8]) -> Res<Value> {
+        let safe: String = name.chars().filter(|c| !matches!(c, '"' | '\r' | '\n' | '\\')).collect();
+        let (content_type, body) = multipart(fields, &[("file", &safe, mime_of(&safe), data)]);
+        let csrf = self.csrf.clone();
+        let result = self.request("POST", path).set("Accept", "application/json").set("X-CSRF-Token", &csrf).set("Content-Type", &content_type).send_bytes(&body);
+        Self::json_response(self.finish(result)?)
+    }
+
+    /// Anmeldung über den Browser abschliessen (PKCE).
+    pub fn app_login(&mut self, code: &str, verifier: &str) -> Res<()> {
+        self.cookies.clear();
+        self.api("POST", "app-login/token", Some(json!({ "code": code, "verifier": verifier })))?;
+        self.finish_login()
     }
 
     // ------------------------------------------------------- Verschlüsselung
@@ -425,6 +562,17 @@ impl Client {
                 muted: c["muted"] == true,
                 pinned: c["pinned"] == true,
                 archived: c["archived"] == true,
+                muted_until: str_of(&c["muted_until"]),
+                role: str_of(&c["role"]),
+                has_ai: c["has_ai"] == true,
+                ai_context: str_of(&c["ai_context"]),
+                description: str_of(&c["description"]),
+                other_id: c["other"]["id"].as_i64().unwrap_or(0),
+                presence: str_of(&c["other"]["presence"]),
+                avatar: match c["other"]["id"].as_i64() {
+                    Some(uid) => (c["other"]["has_avatar"] == true).then(|| format!("avatar/u/{uid}?v={}", str_of(&c["other"]["avatar_v"]))),
+                    None => (c["has_avatar"] == true).then(|| format!("avatar/c/{}?v={}", c["id"], str_of(&c["avatar_v"]))),
+                },
             });
         }
         Ok(out)
@@ -449,8 +597,24 @@ impl Client {
             .filter_map(|a| {
                 let id = a["id"].as_i64()?;
                 Some(match secrets.iter().find(|s| s["id"].as_i64() == Some(id)) {
-                    Some(s) => Attachment { id, name: str_of(&s["n"]), key: s["k"].as_str().map(str::to_string), raw: s.clone() },
-                    None => Attachment { id, name: a["name"].as_str().or(a["original_name"].as_str()).unwrap_or("Datei").to_string(), key: None, raw: Value::Null },
+                    Some(s) => Attachment {
+                        id,
+                        name: str_of(&s["n"]),
+                        key: s["k"].as_str().map(str::to_string),
+                        mime: str_of(&s["m"]),
+                        voice: s["vo"].as_i64() == Some(1) || s["vo"] == true,
+                        duration_ms: s["d"].as_u64().unwrap_or(0),
+                        raw: s.clone(),
+                    },
+                    None => Attachment {
+                        id,
+                        name: a["name"].as_str().or(a["original_name"].as_str()).unwrap_or("Datei").to_string(),
+                        key: None,
+                        mime: str_of(&a["mime"]),
+                        voice: a["voice"] == true || a["is_voice"] == true,
+                        duration_ms: a["duration_ms"].as_u64().unwrap_or(0),
+                        raw: Value::Null,
+                    },
                 })
             })
             .collect();
@@ -458,6 +622,7 @@ impl Client {
             id: m["id"].as_i64().unwrap_or(0),
             conversation_id: m["conversation_id"].as_i64().unwrap_or(0),
             sender: str_of(&m["sender"]["display_name"]),
+            sender_id: m["sender"]["id"].as_i64().unwrap_or(0),
             own: m["sender"]["id"].as_i64() == Some(self.me),
             system: m["kind"] == "system",
             deleted,
@@ -478,6 +643,15 @@ impl Client {
         Ok((list.iter().map(|m| self.message(m)).collect(), v["has_more_before"] == true))
     }
 
+    pub fn message_by_id(&mut self, id: i64) -> Res<Message> {
+        let v = self.api("GET", &format!("api/messages/{id}"), None)?;
+        Ok(self.message(&v["message"]))
+    }
+
+    pub fn my_id(&self) -> i64 {
+        self.me
+    }
+
     pub fn thread(&mut self, root: i64) -> Res<Vec<Message>> {
         let v = self.api("GET", &format!("api/messages/{root}/thread"), None)?;
         let mut list = vec![v["root"].clone()];
@@ -491,15 +665,38 @@ impl Client {
     }
 
     pub fn send(&mut self, cid: i64, text: &str, reply_to: Option<i64>, thread: Option<i64>) -> Res<()> {
-        self.post_message(cid, text, reply_to, thread, &[], &[])
+        self.post_message(cid, text, reply_to, thread, &[], &[], false)
     }
 
-    fn post_message(&mut self, cid: i64, text: &str, reply_to: Option<i64>, thread: Option<i64>, ids: &[i64], secrets: &[Value]) -> Res<()> {
-        let mut body = json!({ "body": text, "client_uid": uuid::Uuid::new_v4().to_string(), "reply_to_id": reply_to, "thread_root_id": thread, "attachment_ids": ids });
+    /// Mitglieder-IDs zu den @Namen im Text; bei Verschlüsselung kann der Server den Text nicht lesen.
+    fn mention_ids(&mut self, cid: i64, text: &str) -> Vec<i64> {
+        let names: Vec<String> = text
+            .split(|c: char| c.is_whitespace() || ",;:!?()".contains(c))
+            .filter_map(|w| w.strip_prefix('@'))
+            .map(|n| n.trim_end_matches('.').to_lowercase())
+            .filter(|n| !n.is_empty())
+            .collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let Ok(v) = self.api("GET", &format!("api/conversations/{cid}"), None) else { return Vec::new() };
+        v["conversation"]["members"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|m| m["username"].as_str().is_some_and(|u| names.contains(&u.to_lowercase())))
+            .filter_map(|m| m["id"].as_i64())
+            .filter(|id| *id != self.me)
+            .collect()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn post_message(&mut self, cid: i64, text: &str, reply_to: Option<i64>, thread: Option<i64>, ids: &[i64], secrets: &[Value], forwarded: bool) -> Res<()> {
+        let mut body = json!({ "body": text, "client_uid": uuid::Uuid::new_v4().to_string(), "reply_to_id": reply_to, "thread_root_id": thread, "attachment_ids": ids, "forwarded": forwarded });
         if let Some((epoch, key)) = self.send_key(cid)? {
             body["body"] = json!(crypto::encrypt_message(&key, cid, epoch, self.me, text, secrets)?);
             body["e2ee_epoch"] = json!(epoch);
-            body["mention_ids"] = json!([]);
+            body["mention_ids"] = json!(self.mention_ids(cid, text));
         }
         self.api("POST", &format!("api/conversations/{cid}/messages"), Some(body))?;
         Ok(())
@@ -510,7 +707,8 @@ impl Client {
         let mut body = json!({ "body": text });
         if let Some((epoch, key)) = self.send_key(cid)? {
             let secrets: Vec<Value> = message.attachments.iter().filter(|a| !a.raw.is_null()).map(|a| a.raw.clone()).collect();
-            body = json!({ "body": crypto::encrypt_message(&key, cid, epoch, self.me, text, &secrets)?, "e2ee_epoch": epoch, "mention_ids": [] });
+            let mentions = self.mention_ids(cid, text);
+            body = json!({ "body": crypto::encrypt_message(&key, cid, epoch, self.me, text, &secrets)?, "e2ee_epoch": epoch, "mention_ids": mentions });
         } else if message.encrypted {
             return Err("Eine verschlüsselte Nachricht kann nur bei eingeschalteter Verschlüsselung bearbeitet werden.".into());
         }
@@ -521,6 +719,37 @@ impl Client {
     // --------------------------------------------------------------- Dateien
 
     pub fn send_file(&mut self, cid: i64, name: &str, data: &[u8], text: &str, thread: Option<i64>) -> Res<()> {
+        let (id, secret) = self.upload(cid, name, data, None)?;
+        let secrets: Vec<Value> = secret.into_iter().collect();
+        self.post_message(cid, text, None, thread, &[id], &secrets, false)
+    }
+
+    /// Sprachnachricht (MP3) senden.
+    pub fn send_voice(&mut self, cid: i64, data: &[u8], duration_ms: u64, thread: Option<i64>) -> Res<()> {
+        let (id, secret) = self.upload(cid, "sprachnachricht.mp3", data, Some(duration_ms))?;
+        let secrets: Vec<Value> = secret.into_iter().collect();
+        self.post_message(cid, "", None, thread, &[id], &secrets, false)
+    }
+
+    /// Nachricht samt Anhängen weiterleiten; der Inhalt wird für jedes Ziel neu verschlüsselt.
+    pub fn forward(&mut self, message: &Message, target: i64) -> Res<()> {
+        let mut ids = Vec::new();
+        let mut secrets = Vec::new();
+        for a in &message.attachments {
+            let data = self.download(message.conversation_id, a)?;
+            let voice = a.voice.then_some(a.duration_ms);
+            let (id, secret) = self.upload(target, &a.name, &data, voice)?;
+            ids.push(id);
+            secrets.extend(secret);
+        }
+        if message.encrypted && message.text.starts_with("Diese Nachricht kann noch nicht") {
+            return Err("Die Nachricht kann ohne Schlüssel nicht weitergeleitet werden.".into());
+        }
+        self.post_message(target, &message.text, None, None, &ids, &secrets, true)
+    }
+
+    /// Datei hochladen (verschlüsselt, wenn die Unterhaltung es ist): (Anhang-ID, Geheimeintrag für die Nachricht).
+    fn upload(&mut self, cid: i64, name: &str, data: &[u8], voice: Option<u64>) -> Res<(i64, Option<Value>)> {
         let safe: String = name.chars().filter(|c| !matches!(c, '"' | '\r' | '\n' | '\\')).collect();
         let mime = mime_of(&safe);
         let secret = match self.send_key(cid)? {
@@ -531,25 +760,23 @@ impl Client {
             Some((blob, _)) => ("verschluesselt.bin", "application/octet-stream", blob),
             None => (&safe, mime, data),
         };
-        let boundary = format!("vl{}", uuid::Uuid::new_v4().simple());
-        let mut body = Vec::with_capacity(bytes.len() + 512);
-        if secret.is_some() {
-            body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"e2ee\"\r\n\r\n1\r\n").bytes());
-        }
-        body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{upload_name}\"\r\nContent-Type: {upload_mime}\r\n\r\n").bytes());
-        body.extend_from_slice(bytes);
-        body.extend(format!("\r\n--{boundary}--\r\n").bytes());
+        let fields: &[(String, String)] = &match (&secret, voice) {
+            (Some(_), _) => vec![("e2ee".to_string(), "1".to_string())],
+            (None, Some(ms)) => vec![("voice".to_string(), "1".to_string()), ("duration_ms".to_string(), ms.to_string())],
+            (None, None) => Vec::new(),
+        };
+        let (content_type, body) = multipart(fields, &[("file", upload_name, upload_mime, bytes)]);
         let csrf = self.csrf.clone();
         let result = self
             .request("POST", &format!("api/conversations/{cid}/uploads"))
             .set("Accept", "application/json")
             .set("X-CSRF-Token", &csrf)
-            .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+            .set("Content-Type", &content_type)
             .send_bytes(&body);
         let res = Self::json_response(self.finish(result)?)?;
         let id = res["attachment"]["id"].as_i64().ok_or("Die Datei wurde nicht angenommen.")?;
-        let secrets: Vec<Value> = secret.iter().map(|(_, key)| json!({ "id": id, "k": key, "n": safe, "m": mime, "z": data.len(), "w": null, "h": null, "vo": 0, "d": null })).collect();
-        self.post_message(cid, text, None, thread, &[id], &secrets)
+        let entry = secret.map(|(_, key)| json!({ "id": id, "k": key, "n": safe, "m": mime, "z": data.len(), "w": null, "h": null, "vo": u8::from(voice.is_some()), "d": voice }));
+        Ok((id, entry))
     }
 
     pub fn download(&mut self, cid: i64, a: &Attachment) -> Res<Vec<u8>> {
@@ -566,12 +793,84 @@ impl Client {
         }
     }
 
+    // -------------------------------------------------------------- Entwürfe
+
+    /// Entwurf speichern (leer = löschen); in verschlüsselten Unterhaltungen nur verschlüsselt.
+    pub fn save_draft(&mut self, cid: i64, thread: Option<i64>, reply: Option<i64>, text: &str) -> Res<()> {
+        let body = match (text.trim().is_empty(), self.send_key(cid)) {
+            (true, _) => String::new(),
+            (false, Ok(Some((epoch, key)))) => crypto::encrypt_draft(&key, cid, epoch, self.me, text)?,
+            (false, Ok(None)) => text.to_string(),
+            // Ohne Schlüssel lieber gar nicht speichern als im Klartext.
+            (false, Err(e)) => return Err(e),
+        };
+        self.api("PUT", &format!("api/conversations/{cid}/draft"), Some(json!({ "body": body, "thread_root_id": thread.unwrap_or(0), "reply_to_id": reply, "device": "desktop1" })))?;
+        Ok(())
+    }
+
+    pub fn draft(&mut self, cid: i64, thread: Option<i64>) -> Res<String> {
+        let v = self.api("GET", "api/drafts", None)?;
+        let found = v["drafts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|d| d["conversation_id"].as_i64() == Some(cid) && d["thread_root_id"].as_i64() == Some(thread.unwrap_or(0)))
+            .max_by_key(|d| str_of(&d["updated_at"]))
+            .map(|d| str_of(&d["body"]))
+            .unwrap_or_default();
+        let Some(rest) = found.strip_prefix("e2ee1:") else { return Ok(found) };
+        let Some((epoch, data)) = rest.split_once(':') else { return Ok(String::new()) };
+        let epoch: i64 = epoch.parse().unwrap_or(0);
+        Ok(self.conv_key(cid, epoch).and_then(|k| crypto::decrypt_draft(&k, cid, epoch, self.me, data).ok()).unwrap_or_default())
+    }
+
+    /// Sicherheitsnummern der Mitglieder einer Unterhaltung: (Person, Nummer).
+    pub fn safety_numbers(&mut self, cid: i64) -> Res<Vec<(String, String)>> {
+        let state = self.api("GET", &format!("api/conversations/{cid}/e2ee"), None)?;
+        let details = self.api("GET", &format!("api/conversations/{cid}"), None)?;
+        let name = |uid: i64| details["conversation"]["members"].as_array().into_iter().flatten().find(|m| m["id"].as_i64() == Some(uid)).map(|m| str_of(&m["display_name"])).unwrap_or_else(|| format!("Person {uid}"));
+        Self::members_with_keys(&state["members"]).into_iter().map(|(uid, public, _)| Ok((name(uid), crypto::fingerprint(&public)?))).collect()
+    }
+
+    /// Eine geänderte Sicherheitsnummer bewusst annehmen.
+    pub fn trust_again(&mut self) {
+        if let Some(f) = &self.pins_file {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+
+    /// Schlüssel zurücksetzen (Passwort nötig); alte verschlüsselte Nachrichten werden unlesbar.
+    pub fn reset_e2ee(&mut self, password: &str) -> Res<()> {
+        self.api("POST", "api/e2ee/reset", Some(json!({ "password": password })))?;
+        self.secret = None;
+        self.keys.clear();
+        self.wraps.clear();
+        Ok(())
+    }
+
     /// true, wenn es seit dem letzten Aufruf Neues gibt.
     pub fn poll(&mut self, view: i64, visible: bool) -> Res<bool> {
         let v = self.api("GET", &format!("api/poll?cursor={}&view={view}&active={}&visible={}", self.cursor, u8::from(visible), u8::from(visible)), None)?;
         self.cursor = v["cursor"].as_i64().unwrap_or(self.cursor);
+        self.typing = v["typing"]["names"].as_array().into_iter().flatten().map(str_of).collect();
         Ok(v["reset"] == true || v["events"].as_array().is_some_and(|e| !e.is_empty()))
     }
+}
+
+/// Formularinhalt mit Dateien: (Content-Type, Daten).
+fn multipart(fields: &[(String, String)], files: &[(&str, &str, &str, &[u8])]) -> (String, Vec<u8>) {
+    let boundary = format!("vl{}", uuid::Uuid::new_v4().simple());
+    let mut body = Vec::new();
+    for (name, value) in fields {
+        body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n").bytes());
+    }
+    for (field, name, mime, data) in files {
+        body.extend(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{name}\"\r\nContent-Type: {mime}\r\n\r\n").bytes());
+        body.extend_from_slice(data);
+        body.extend(b"\r\n");
+    }
+    body.extend(format!("--{boundary}--\r\n").bytes());
+    (format!("multipart/form-data; boundary={boundary}"), body)
 }
 
 fn mime_of(name: &str) -> &'static str {

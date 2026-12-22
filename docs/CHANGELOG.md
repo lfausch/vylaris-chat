@@ -5,6 +5,8 @@
 - Neu: native Desktop-App für Windows (mit Installer) und Linux mit Ende-zu-Ende-Verschlüsselung, Dateien, Threads, Umfragen, Terminen und Benachrichtigungen (`desktop/`).
 - Neu: Die Desktop-App aktualisiert sich selbst aus den GitHub-Releases, wahlweise über den Kanal Stable oder Beta.
 - Releases enthalten die Programme für Windows und Linux als Downloads.
+- Die Desktop-App deckt den Funktionsumfang der Webversion ab, darunter Administration, Sprachnachrichten, Bild- und Linkvorschauen, Profilbilder, Zwei-Faktor-Einrichtung, Entwürfe, Erinnerungen, Weiterleiten, Mehrfachauswahl, Erwähnungsvorschläge, Formatierung und dunkles Design.
+- Neu: Anmeldung in der Desktop-App über den Browser (auch Single Sign-on) mit einmaligem Code (PKCE).
 
 * **Ende-zu-Ende-Verschlüsselung:** Nachrichten, Dateien, Sprachnachrichten und Entwürfe in Einzelchats, Gruppen und Notizen werden im Browser verschlüsselt. Server, Administration und Datenbankzugriff sehen nur Chiffretext. Eigene Passphrase, Sicherheitsnummern zum Vergleichen, automatische Schlüsselfreigabe für später einrichtende Mitglieder und Schlüsselerneuerung beim Austritt von Mitgliedern. Aufbau siehe `docs/ENCRYPTION.md`.
 * **Ausnahmen mit Hinweis:** Link-Vorschauen, Unterhaltungen mit dem KI-Assistenten und der Chat in Videokonferenzen sind nicht Ende-zu-Ende-verschlüsselt und im Chat entsprechend gekennzeichnet. Umfragen, Termine und Systemmeldungen bleiben lesbar.

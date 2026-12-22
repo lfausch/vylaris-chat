@@ -19,6 +19,7 @@ use App\Controllers\Api\MeetingController;
 use App\Controllers\Api\PollController;
 use App\Controllers\AdminAiController;
 use App\Controllers\AdminMeetsController;
+use App\Controllers\AppLoginController;
 use App\Controllers\AuthController;
 use App\Controllers\SecurityController;
 use App\Controllers\Api\TwoFactorApiController;
@@ -44,6 +45,10 @@ return static function (Router $r): void {
     $r->add('POST', '/login', [AuthController::class, 'login'], $csrf);
     $r->add('GET', '/login/sso', [AuthController::class, 'ssoStart']);
     $r->add('GET', '/login/sso/callback', [AuthController::class, 'ssoCallback']);
+    // Anmeldung der Desktop-App über den Browser (PKCE, Rückgabe nur an 127.0.0.1)
+    $r->add('GET', '/app-login', [AppLoginController::class, 'show']);
+    $r->add('POST', '/app-login', [AppLoginController::class, 'approve'], [Authenticate::class, VerifyCsrf::class]);
+    $r->add('POST', '/app-login/token', [AppLoginController::class, 'token']);
     $r->add('GET', '/login/2fa', [AuthController::class, 'showTwoFactor']);
     $r->add('POST', '/login/2fa', [AuthController::class, 'twoFactor'], $csrf);
     $r->add('POST', '/logout', [AuthController::class, 'logout'], $csrf);

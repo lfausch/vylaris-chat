@@ -15,9 +15,20 @@ Die App sucht beim Start und alle sechs Stunden in den GitHub-Releases nach Upda
 
 ## Funktionen
 
-Anmeldung (auch mit 2FA-Code), Chats und Gruppen, Antworten, Threads, Bearbeiten, Löschen, Reaktionen, Anheften, Lesezeichen, Dateien senden und speichern, Umfragen, Termine, Suche, Benachrichtigungen, Statusmeldung, Passwort, Ende-zu-Ende-Verschlüsselung (einrichten, entsperren, Passphrase ändern; kompatibel zur Webversion).
+Die App kann, was die Webversion kann:
 
-Nur in der Webversion: Administration, Sprachnachrichten, Bildvorschauen, Profilbild, 2FA-Einrichtung, Single Sign-on, Videomeetings (werden im Browser geöffnet), Entwürfe, geplante Nachrichten, Erinnerungen, Weiterleiten, Erwähnungsvorschläge.
+- Anmeldung mit Passwort und 2FA-Code oder über den Browser (auch Single Sign-on), erzwungener Passwortwechsel und 2FA-Einrichtung
+- Chats, Gruppen und ihre Verwaltung, Antworten, Threads, Formatierung, Erwähnungen, Entwürfe, Reaktionen, Anheften, Lesezeichen, Erinnerungen, Weiterleiten, Mehrfachauswahl, Melden
+- Dateien, Bild- und Linkvorschauen, Sprachnachrichten, Umfragen, Termine, Suche, Mitteilungen und Desktop-Benachrichtigungen
+- Einstellungen, Profilbild, Design, Geräte, Datenexport, Datenschutzanfragen, Konto löschen
+- Ende-zu-Ende-Verschlüsselung samt Sicherheitsnummern (kompatibel zur Webversion)
+- Administration (dieselben Formulare wie im Web, in der App dargestellt)
+
+Unterschiede zur Webversion:
+
+- Videomeetings laufen im Browser; die App öffnet den Beitrittslink.
+- Registrierung, Passwort vergessen und Datenschutzerklärung stehen als Links auf der Anmeldeseite.
+- Verwaltungsseiten sind einfacher dargestellt (untereinander, ohne Diagramme und Tabellenlayout).
 
 ## Lokale Daten
 

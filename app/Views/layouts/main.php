@@ -108,7 +108,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
       </div>
       <?php $clPending = isset($admin['id']) && ($section ?? '') !== 'changelog' ? \App\Services\Changelog::pending((int) $admin['id']) : []; ?>
       <?php if ($clPending): ?>
-        <section class="card mb-4 border-accent/40 p-5" aria-labelledby="h-cl">
+        <section data-app="skip" class="card mb-4 border-accent/40 p-5" aria-labelledby="h-cl">
           <h2 id="h-cl" class="flex items-center gap-2 text-base font-semibold"><i class="bx bx-gift text-xl text-accent" aria-hidden="true"></i>Neu in Version <?= e(APP_VERSION) ?></h2>
           <?php foreach ($clPending as $cl): ?>
             <div class="mt-3"><h3 class="text-sm font-semibold">Version <?= e($cl['version']) ?><?= $cl['title'] !== '' ? ' – ' . e($cl['title']) : '' ?></h3>

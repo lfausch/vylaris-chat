@@ -8,6 +8,19 @@ fn main() -> Result<(), String> {
     if matches!(c.login(&a[1], &a[2])?, Login::NeedsCode) {
         return Err("2FA wird vom Prüfwerkzeug nicht unterstützt.".into());
     }
+    if a[4] == "page" {
+        use vylaris_core::client::Fetched;
+        match c.open_page(&a[5])? {
+            Fetched::Page(p) => {
+                println!("== {} | {} Bausteine, {} Formulare", p.title, p.blocks.len(), p.forms.len());
+                for b in p.blocks {
+                    println!("{:?}|{}|{}|{}", b.kind, b.label.chars().take(90).collect::<String>(), b.name, b.action.chars().take(60).collect::<String>());
+                }
+            }
+            Fetched::File(n, d) => println!("== Datei {n} ({} Bytes)", d.len()),
+        }
+        return Ok(());
+    }
     let (_, has_keys, unlocked) = c.e2ee_state()?;
     if has_keys && !unlocked {
         c.unlock(&a[3])?;

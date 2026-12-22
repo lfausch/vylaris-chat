@@ -3,7 +3,7 @@ use serde_json::Value;
 use slint::{ModelRc, VecModel};
 use vylaris_core::client::{Conversation, Message};
 
-use crate::{Action, AppWindow, Conv, Item, Msg};
+use crate::{Action, Conv, Item, Msg};
 
 /// Reaktionen des Servers, als Wörter dargestellt.
 pub const REACTIONS: [(&str, &str); 6] = [("👍", "Gefällt"), ("👎", "Gefällt nicht"), ("❤️", "Herz"), ("✅", "Erledigt"), ("👀", "Gesehen"), ("🎉", "Gefeiert")];
@@ -31,17 +31,78 @@ pub fn local_time(iso: &str) -> String {
     }
 }
 
-pub fn conversations(list: &[Conversation]) -> Vec<Conv> {
+/// Zeilendaten ohne Bilder und Formatierung: beides ist an den Oberflächen-Thread gebunden.
+pub struct ConvData {
+    id: i32,
+    initial: String,
+    name: String,
+    preview: String,
+    unread: i32,
+    presence: i32,
+}
+
+impl ConvData {
+    pub fn row(self) -> Conv {
+        Conv { id: self.id, initial: self.initial.into(), name: self.name.into(), preview: self.preview.into(), unread: self.unread, presence: self.presence, ..Conv::default() }
+    }
+}
+
+pub struct MsgData {
+    id: i32,
+    sender: String,
+    text: String,
+    time: String,
+    own: bool,
+    system: bool,
+    encrypted: bool,
+    quote: String,
+    extra: String,
+    voice: String,
+}
+
+impl MsgData {
+    pub fn row(self) -> Msg {
+        Msg {
+            id: self.id,
+            sender: self.sender.into(),
+            rich: crate::rich::styled(&self.text),
+            text: self.text.into(),
+            time: self.time.into(),
+            own: self.own,
+            system: self.system,
+            encrypted: self.encrypted,
+            quote: self.quote.into(),
+            extra: self.extra.into(),
+            voice: self.voice.into(),
+            ..Msg::default()
+        }
+    }
+}
+
+pub fn conversations(list: &[Conversation]) -> Vec<ConvData> {
     list.iter()
         .filter(|c| !c.archived)
-        .map(|c| Conv {
+        .map(|c| ConvData {
             id: c.id as i32,
-            initial: c.name.chars().next().map(|x| x.to_uppercase().to_string()).unwrap_or_default().into(),
-            name: c.name.clone().into(),
-            preview: c.preview.clone().into(),
+            initial: c.name.chars().next().map(|x| x.to_uppercase().to_string()).unwrap_or_default(),
+            name: c.name.clone(),
+            preview: c.preview.clone(),
             unread: c.unread as i32,
+            presence: match c.presence.as_str() {
+                "online" => 1,
+                "away" => 2,
+                _ => 0,
+            },
         })
         .collect()
+}
+
+/// Erster Web-Link im Text (für die Vorschau).
+pub fn first_link(text: &str) -> Option<String> {
+    let start = text.find("https://").or_else(|| text.find("http://"))?;
+    let rest = &text[start..];
+    let end = rest.find(|c: char| c.is_whitespace() || "<>\"'`".contains(c)).unwrap_or(rest.len());
+    Some(rest[..end].trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '}']).to_string())
 }
 
 fn text(v: &Value) -> &str {
@@ -50,7 +111,7 @@ fn text(v: &Value) -> &str {
 
 fn extra(m: &Message) -> String {
     let d = &m.data;
-    let mut lines: Vec<String> = m.attachments.iter().map(|a| format!("Datei: {}", a.name)).collect();
+    let mut lines: Vec<String> = m.attachments.iter().filter(|a| !a.voice).map(|a| format!("Datei: {}", a.name)).collect();
     let poll = &d["poll"];
     if poll.is_object() {
         lines.push(format!("Umfrage{}", if poll["closed"] == true { " (beendet)" } else { "" }));
@@ -88,7 +149,7 @@ fn extra(m: &Message) -> String {
     lines.join("\n")
 }
 
-pub fn messages(list: &[Message]) -> Vec<Msg> {
+pub fn messages(list: &[Message]) -> Vec<MsgData> {
     list.iter()
         .map(|m| {
             let reply = &m.data["reply_to"];
@@ -100,23 +161,25 @@ pub fn messages(list: &[Message]) -> Vec<Msg> {
             if m.edited {
                 time.push_str(" (bearbeitet)");
             }
-            Msg {
+            let voice = m
+                .attachments
+                .iter()
+                .find(|a| a.voice && !m.deleted)
+                .map(|a| format!("Sprachnachricht abspielen ({}:{:02})", a.duration_ms / 60000, a.duration_ms / 1000 % 60))
+                .unwrap_or_default();
+            MsgData {
                 id: m.id as i32,
-                sender: m.sender.clone().into(),
-                text: m.text.clone().into(),
-                time: time.into(),
+                sender: m.sender.clone(),
+                text: m.text.clone(),
+                time,
+                voice,
                 own: m.own,
                 system: m.system,
                 encrypted: m.encrypted,
-                quote: quote.unwrap_or_default().into(),
-                extra: if m.deleted { String::new() } else { extra(m) }.into(),
+                quote: quote.unwrap_or_default(),
+                extra: if m.deleted { String::new() } else { extra(m) },
             }
         })
         .collect()
 }
 
-pub fn clear_fields(w: &AppWindow) {
-    w.set_field1("".into());
-    w.set_field2("".into());
-    w.set_field3("".into());
-}

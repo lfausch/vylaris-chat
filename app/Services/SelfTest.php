@@ -459,7 +459,8 @@ final class SelfTest
             'Zustandsändernde Routen sind CSRF-geschützt' => static function () use ($router) {
                 $bad = [];
                 // Bewusste Ausnahme: Der Service Worker hat weder Sitzung noch CSRF-Token (Adresserneuerung, autorisiert über die alte Push-Adresse).
-                $allowed = ['#^/api/push/resubscribe$#', '#^/api/meets/webhook$#'];
+                // Ebenso die Desktop-App beim Einlösen des Anmeldecodes (PKCE, eigener Anfragekopf gegen fremde Formulare).
+                $allowed = ['#^/api/push/resubscribe$#', '#^/api/meets/webhook$#', '#^/app-login/token$#'];
                 foreach ($router()->all() as $r) {
                     if (in_array($r['regex'], $allowed, true)) {
                         continue;

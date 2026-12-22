@@ -1,14 +1,19 @@
 //! Alle Netzwerkzugriffe laufen in diesem Thread, die Oberfläche bleibt dadurch flüssig.
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use slint::{ModelRc, Weak};
-use vylaris_core::client::{Client, Conversation, Login, Message};
+use vylaris_core::client::{Client, Conversation, Login, Message, GATE};
 use vylaris_core::{update, vault};
 
+use crate::media::{self, Pixels, Player, Recorder};
+use vylaris_core::web::{Kind, Page};
+
+use crate::pages::{self, in_minutes, open_external, parse_date, parse_time, save_file, Source};
 use crate::view::{self, action, item};
 use crate::{platform, AppWindow, Item};
 
@@ -27,16 +32,35 @@ pub enum Cmd {
     Menu,
     ChatMenu,
     Item(String),
-    Submit([String; 3]),
     CancelContext,
     Logout,
+    BlockChanged(usize, String),
+    BlockPressed(usize),
+    PageBack,
+    PageQuit,
+    Draft(String),
+    Suggestion(String),
+    Record,
+    Play(i64),
+    OpenPicture(i64),
+    BrowserLogin(String),
+    Public(String, &'static str),
+    Notifications,
+    Selection(&'static str),
+}
+
+/// Befehle, bei denen die Oberfläche nicht auf «Bitte warten» schalten soll.
+impl Cmd {
+    pub fn quiet(&self) -> bool {
+        matches!(self, Cmd::BlockChanged(..) | Cmd::Draft(_) | Cmd::Select(_))
+    }
 }
 
 #[derive(Clone, Copy)]
-struct Settings {
-    beta: bool,
-    auto_update: bool,
-    notify: bool,
+pub struct Settings {
+    pub beta: bool,
+    pub auto_update: bool,
+    pub notify: bool,
 }
 
 impl Settings {
@@ -47,32 +71,13 @@ impl Settings {
         let v: Value = std::fs::read_to_string(Self::file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
         Self { beta: v["beta"] == true, auto_update: v["auto_update"] != false, notify: v["notify"] != false }
     }
-    fn save(self) {
+    pub fn save(self) {
         let _ = std::fs::create_dir_all(vylaris_common::config_dir());
         let _ = std::fs::write(Self::file(), json!({ "beta": self.beta, "auto_update": self.auto_update, "notify": self.notify }).to_string());
     }
 }
 
-/// Was das offene Dialogblatt beim Bestätigen tut.
-#[derive(Clone, PartialEq)]
-enum Form {
-    None,
-    NewChat,
-    NewGroup,
-    Search,
-    Status,
-    Password,
-    SetupKeys,
-    Passphrase,
-    AddMember,
-    Rename,
-    Poll,
-    Event,
-    Delete(i64),
-    Leave,
-}
-
-fn ui(win: &Weak<AppWindow>, f: impl FnOnce(AppWindow) + Send + 'static) {
+pub fn ui(win: &Weak<AppWindow>, f: impl FnOnce(AppWindow) + Send + 'static) {
     let _ = win.upgrade_in_event_loop(f);
 }
 
@@ -106,14 +111,14 @@ fn spawn_updater(win: Weak<AppWindow>, settings: Arc<Mutex<Settings>>, rx: Recei
     });
 }
 
-struct Worker {
-    win: Weak<AppWindow>,
-    client: Option<Client>,
-    settings: Arc<Mutex<Settings>>,
-    updater: Sender<bool>,
-    conversations: Vec<Conversation>,
+pub struct Worker {
+    pub win: Weak<AppWindow>,
+    pub client: Option<Client>,
+    pub settings: Arc<Mutex<Settings>>,
+    pub updater: Sender<bool>,
+    pub conversations: Vec<Conversation>,
     unread: HashMap<i64, i64>,
-    open: i64,
+    pub open: i64,
     latest: Vec<Message>,
     older: Vec<Message>,
     has_older: bool,
@@ -121,75 +126,136 @@ struct Worker {
     reply: Option<i64>,
     edit: Option<i64>,
     selected: i64,
-    form: Form,
-    signed_in: bool,
+    /// Mehrfachauswahl (leer = aus).
+    marked: Vec<i64>,
+    selecting: bool,
+    /// Nachrichten, die gerade weitergeleitet werden.
+    forwarding: Vec<Message>,
+    pub signed_in: bool,
+    pub page: Option<pages::Open>,
+    pub history: Vec<Source>,
+    /// Bilder nach Schlüssel («a<Anhang>» oder Avatarpfad); None = nicht darstellbar.
+    pub pictures: HashMap<String, Option<Pixels>>,
+    previews: HashMap<String, Option<String>>,
+    pub enter_sends: bool,
+    pub sound: bool,
+    draft: String,
+    draft_saved: String,
+    draft_changed: Option<Instant>,
+    typing_sent: Option<Instant>,
+    members: (i64, Vec<(String, String)>),
+    recorder: Option<Recorder>,
+    player: Option<Player>,
+    cancel_browser: Arc<AtomicBool>,
 }
 
-pub fn spawn(win: Weak<AppWindow>, _tx: Sender<Cmd>, rx: Receiver<Cmd>) {
+pub fn spawn(win: Weak<AppWindow>, cancel_browser: Arc<AtomicBool>, rx: Receiver<Cmd>) {
     let settings = Arc::new(Mutex::new(Settings::load()));
     let (updater, updates) = std::sync::mpsc::channel();
     spawn_updater(win.clone(), settings.clone(), updates);
-    let worker = Worker {
-        win,
-        client: None,
-        settings,
-        updater,
-        conversations: Vec::new(),
-        unread: HashMap::new(),
-        open: 0,
-        latest: Vec::new(),
-        older: Vec::new(),
-        has_older: false,
-        thread: None,
-        reply: None,
-        edit: None,
-        selected: 0,
-        form: Form::None,
-        signed_in: false,
-    };
-    std::thread::spawn(move || worker.run(rx));
+    // Audiogeräte und Zwischenablage bleiben im Arbeits-Thread.
+    std::thread::spawn(move || {
+        let worker = Worker {
+            win,
+            client: None,
+            settings,
+            updater,
+            conversations: Vec::new(),
+            unread: HashMap::new(),
+            open: 0,
+            latest: Vec::new(),
+            older: Vec::new(),
+            has_older: false,
+            thread: None,
+            reply: None,
+            edit: None,
+            selected: 0,
+            marked: Vec::new(),
+            selecting: false,
+            forwarding: Vec::new(),
+            signed_in: false,
+            page: None,
+            history: Vec::new(),
+            pictures: HashMap::new(),
+            previews: HashMap::new(),
+            enter_sends: true,
+            sound: true,
+            draft: String::new(),
+            draft_saved: String::new(),
+            draft_changed: None,
+            typing_sent: None,
+            members: (0, Vec::new()),
+            recorder: None,
+            player: None,
+            cancel_browser,
+        };
+        worker.run(rx);
+    });
 }
 
-type Done = Result<(), String>;
+pub type Done = Result<(), String>;
 
 impl Worker {
-    fn client(&mut self) -> Result<&mut Client, String> {
+    pub fn client(&mut self) -> Result<&mut Client, String> {
         self.client.as_mut().ok_or_else(|| "Nicht angemeldet.".to_string())
     }
 
-    fn new_client(server: &str) -> Result<Client, String> {
+    pub fn new_client(server: &str) -> Result<Client, String> {
         Client::new(server, Some(vylaris_common::config_dir().join("pins.json")))
     }
 
     fn run(mut self, rx: Receiver<Cmd>) {
         let mut last_pending = Instant::now();
+        let mut last_tick = Instant::now();
         loop {
-            match rx.recv_timeout(Duration::from_secs(3)) {
+            match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(cmd) => {
-                    let error = self.handle(cmd).err().unwrap_or_default();
-                    ui(&self.win, move |w| {
-                        w.set_busy(false);
-                        w.set_error(error.into());
-                    });
-                }
-                Err(RecvTimeoutError::Timeout) if self.signed_in => {
-                    if last_pending.elapsed() > Duration::from_secs(45) {
-                        last_pending = Instant::now();
-                        let _ = self.client().and_then(Client::serve_pending);
-                    }
-                    if let Err(e) = self.tick() {
-                        ui(&self.win, move |w| w.set_error(e.into()));
+                    let quiet = cmd.quiet();
+                    let result = self.handle(cmd);
+                    if !quiet || result.is_err() {
+                        let error = result.err().unwrap_or_default();
+                        ui(&self.win, move |w| {
+                            w.set_busy(false);
+                            w.set_error(error.into());
+                        });
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(RecvTimeoutError::Disconnected) => return,
+            }
+            if !self.signed_in {
+                continue;
+            }
+            if self.draft_changed.is_some_and(|t| t.elapsed() > Duration::from_secs(2)) {
+                self.save_draft();
+            }
+            if self.player.as_ref().is_some_and(|p| p.done.load(Ordering::Relaxed)) {
+                self.player = None;
+            }
+            if self.recorder.as_ref().is_some_and(|r| r.started.elapsed() > Duration::from_secs(600)) {
+                let _ = self.record();
+            }
+            if last_tick.elapsed() < Duration::from_secs(3) {
+                continue;
+            }
+            last_tick = Instant::now();
+            if last_pending.elapsed() > Duration::from_secs(45) {
+                last_pending = Instant::now();
+                let _ = self.client().and_then(Client::serve_pending);
+            }
+            if let Err(e) = self.tick() {
+                ui(&self.win, move |w| w.set_error(e.into()));
             }
         }
     }
 
     fn tick(&mut self) -> Done {
         let open = self.open;
-        if self.client()?.poll(open, true)? {
+        let changed = self.client()?.poll(open, true)?;
+        let typing = self.client()?.typing.join(", ");
+        let typing = if typing.is_empty() { typing } else { format!("{typing} schreibt") };
+        ui(&self.win, move |w| w.set_typing(typing.into()));
+        if changed {
             self.refresh(false)?;
         }
         Ok(())
@@ -200,17 +266,74 @@ impl Worker {
     fn refresh_list(&mut self) -> Done {
         let list = self.client()?.conversations()?;
         let notify = self.settings.lock().unwrap().notify;
+        let now = chrono::Utc::now();
         for c in &list {
             let before = self.unread.insert(c.id, c.unread);
-            if notify && !c.muted && before.is_some_and(|b| c.unread > b) {
+            let muted = c.muted && chrono::DateTime::parse_from_rfc3339(&c.muted_until).map_or(true, |t| t > now);
+            if notify && !muted && before.is_some_and(|b| c.unread > b) {
                 // Ohne Nachrichtentext: nichts Vertrauliches auf dem Sperrbildschirm.
-                let _ = notify_rust::Notification::new().appname("VylarisChat").summary("VylarisChat").body(&format!("Neue Nachricht: {}", c.name)).show();
+                let mut n = notify_rust::Notification::new();
+                n.appname("VylarisChat").summary("VylarisChat").body(&format!("Neue Nachricht: {}", c.name));
+                #[cfg(not(windows))]
+                if self.sound {
+                    n.hint(notify_rust::Hint::SoundName("message-new-instant".into()));
+                }
+                let _ = n.show();
+            }
+        }
+        for c in &list {
+            if let Some(path) = &c.avatar {
+                self.picture(path.clone(), 96, |client| client.bytes(path).ok());
             }
         }
         let rows = view::conversations(&list);
+        let pictures: Vec<Option<Pixels>> = list.iter().filter(|c| !c.archived).map(|c| c.avatar.as_ref().and_then(|p| self.pictures.get(p).cloned().flatten())).collect();
         self.conversations = list;
-        ui(&self.win, move |w| w.set_conversations(view::model(rows)));
+        let unread = self.client()?.api("GET", "api/notifications", None).map(|v| v["unread"].as_i64().unwrap_or(0)).unwrap_or(0);
+        ui(&self.win, move |w| {
+            let rows: Vec<crate::Conv> = rows
+                .into_iter()
+                .zip(pictures)
+                .map(|(data, p)| {
+                    let mut c = data.row();
+                    if let Some(p) = p {
+                        c.avatar = slint::Image::from_rgba8(p);
+                        c.has_avatar = true;
+                    }
+                    c
+                })
+                .collect();
+            w.set_conversations(view::model(rows));
+            w.set_unread_notifications(unread as i32);
+        });
         Ok(())
+    }
+
+    /// Bild einmal laden und merken.
+    fn picture(&mut self, key: String, max: u32, load: impl FnOnce(&mut Client) -> Option<Vec<u8>>) {
+        if self.pictures.contains_key(&key) {
+            return;
+        }
+        if self.pictures.len() > 300 {
+            self.pictures.clear();
+        }
+        let picture = self.client.as_mut().and_then(load).and_then(|d| media::picture(&d, max));
+        self.pictures.insert(key, picture);
+    }
+
+    /// Titel und Beschreibung zum ersten Link einer Nachricht (vom Server abgerufen).
+    fn preview(&mut self, url: &str) -> Option<String> {
+        if let Some(known) = self.previews.get(url) {
+            return known.clone();
+        }
+        let path = format!("api/link-preview?url={}", pages::query(url));
+        let text = self.client.as_mut().and_then(|c| c.api("GET", &path, None).ok()).and_then(|v| {
+            let p = &v["preview"];
+            let lines: Vec<&str> = [p["title"].as_str(), p["description"].as_str()].into_iter().flatten().filter(|t| !t.is_empty()).collect();
+            (!lines.is_empty()).then(|| lines.join("\n"))
+        });
+        self.previews.insert(url.to_string(), text.clone());
+        text
     }
 
     fn visible(&self) -> Vec<Message> {
@@ -222,22 +345,54 @@ impl Worker {
     }
 
     fn show(&mut self) {
-        let rows = view::messages(&self.visible());
-        let (cid, has_older, selected) = (self.open, self.has_older && self.thread.is_none(), self.selected);
-        let actions = self.actions();
+        let visible = self.visible();
+        let mut extras = Vec::new();
+        for m in &visible {
+            let picture = m.attachments.iter().find(|a| a.mime.starts_with("image/") && !a.mime.contains("svg")).map(|a| {
+                let (key, cid, a) = (format!("a{}", a.id), m.conversation_id, a.clone());
+                self.picture(key.clone(), 640, |c| c.download(cid, &a).ok());
+                key
+            });
+            let url = (!m.deleted && !m.system).then(|| view::first_link(&m.text)).flatten();
+            let preview = url.clone().and_then(|u| self.preview(&u));
+            extras.push((picture.and_then(|k| self.pictures.get(&k).cloned().flatten()), preview, url));
+        }
+        let rows = view::messages(&visible);
+        let (cid, has_older, selected) = (self.open, self.has_older && self.thread.is_none(), if self.selecting { 0 } else { self.selected });
+        let (actions, marked, selecting) = (self.actions(), self.marked.clone(), self.selecting);
         ui(&self.win, move |w| {
             if i64::from(w.get_current()) != cid {
                 return;
             }
+            let rows: Vec<crate::Msg> = rows
+                .into_iter()
+                .zip(extras)
+                .map(|(data, (picture, preview, url))| {
+                    let mut row = data.row();
+                    if let Some(p) = picture {
+                        row.picture = slint::Image::from_rgba8(p);
+                        row.has_picture = true;
+                    }
+                    if let (Some(text), Some(url)) = (preview, url) {
+                        row.link = text.into();
+                        row.link_url = url.into();
+                    }
+                    if marked.contains(&i64::from(row.id)) {
+                        row.extra = format!("Ausgewählt\n{}", row.extra).trim().into();
+                    }
+                    row
+                })
+                .collect();
             w.set_messages(view::model(rows));
             w.set_has_older(has_older);
             w.set_selected(selected as i32);
+            w.set_selecting(selecting);
             w.set_actions(view::model(actions));
         });
     }
 
     /// `mark_read` nur, wenn die Person den Chat selbst geöffnet oder darin geschrieben hat.
-    fn refresh(&mut self, mark_read: bool) -> Done {
+    pub fn refresh(&mut self, mark_read: bool) -> Done {
         if self.open != 0 {
             let (cid, thread) = (self.open, self.thread);
             let c = self.client()?;
@@ -281,6 +436,8 @@ impl Worker {
         self.reply = None;
         self.edit = None;
         self.selected = 0;
+        self.marked.clear();
+        self.selecting = false;
         self.set_context();
     }
 
@@ -290,19 +447,37 @@ impl Worker {
         if self.thread.is_none() {
             out.push(action("thread", "Thread"));
         }
+        out.extend([action("copy", "Kopieren"), action("forward", "Weiterleiten"), action("note", "In Notizen"), action("remind", "Erinnern")]);
         for (i, a) in m.attachments.iter().enumerate() {
             out.push(action(format!("save:{i}"), format!("Speichern: {}", a.name)));
         }
-        for o in m.data["poll"]["options"].as_array().into_iter().flatten() {
-            if m.data["poll"]["closed"] != true {
+        let poll = &m.data["poll"];
+        if poll.is_object() && poll["closed"] != true {
+            for o in poll["options"].as_array().into_iter().flatten() {
                 out.push(action(format!("vote:{}", o["id"]), format!("Stimmen: {}", o["label"].as_str().unwrap_or(""))));
             }
+            if m.own {
+                out.push(action("close-poll", "Umfrage beenden"));
+            }
         }
-        if m.data["event"].is_object() && m.data["event"]["cancelled"] != true {
-            out.extend([action("rsvp:yes", "Zusagen"), action("rsvp:maybe", "Vielleicht"), action("rsvp:no", "Absagen")]);
+        if poll.is_object() && poll["anonymous"] != true {
+            out.push(action("voters", "Wer hat gestimmt"));
+        }
+        let event = &m.data["event"];
+        if event.is_object() {
+            if event["cancelled"] != true {
+                out.extend([action("rsvp:yes", "Zusagen"), action("rsvp:maybe", "Vielleicht"), action("rsvp:no", "Absagen"), action("rsvp:", "Antwort zurückziehen")]);
+                if m.own {
+                    out.extend([action("event-edit", "Termin bearbeiten"), action("event-cancel", "Termin absagen")]);
+                }
+            }
+            out.extend([action("event-info", "Termindetails"), action("ics", "In Kalender (.ics)")]);
         }
         if m.data["meeting"].is_object() {
-            out.push(action("web", "Meeting im Browser öffnen"));
+            out.push(action("join", "Meeting beitreten"));
+            if m.own {
+                out.push(action("end-meeting", "Meeting beenden"));
+            }
         }
         if m.own {
             if m.data["kind"] == "text" {
@@ -313,110 +488,214 @@ impl Worker {
         for (i, (_, word)) in view::REACTIONS.iter().enumerate() {
             out.push(action(format!("react:{i}"), *word));
         }
-        let pinned = m.data["pinned"] == true;
-        out.push(action("pin", if pinned { "Lösen" } else { "Anheften" }));
+        out.push(action("pin", if m.data["pinned"] == true { "Lösen" } else { "Anheften" }));
         out.push(action("bookmark", if m.data["bookmarked"] == true { "Lesezeichen entfernen" } else { "Lesezeichen" }));
+        out.push(action("unread", "Ab hier ungelesen"));
+        out.push(action("select", "Mehrere wählen"));
+        if !m.own {
+            out.push(action("report", "Melden"));
+        }
         out
     }
 
-    // ---------------------------------------------------------- Dialogblatt
+    // ---------------------------------------------------------- Menüs
 
-    fn sheet(&mut self, form: Form, title: &str, text: &str, items: Vec<Item>, labels: &[&str], ok: &str, secret: bool) {
-        self.form = form;
-        let (title, text, ok) = (title.to_string(), text.to_string(), ok.to_string());
-        let labels: Vec<String> = labels.iter().map(|s| s.to_string()).collect();
+    fn sheet(&mut self, title: &str, items: Vec<Item>) {
+        let title = title.to_string();
         ui(&self.win, move |w| {
-            view::clear_fields(&w);
-            let label = |i: usize| labels.get(i).cloned().unwrap_or_default().into();
-            w.set_label1(label(0));
-            w.set_label2(label(1));
-            w.set_label3(label(2));
-            w.set_sheet_fields(labels.len() as i32);
             w.set_sheet_title(title.into());
-            w.set_sheet_text(text.into());
+            w.set_sheet_text("".into());
             w.set_sheet_items(view::model(items));
-            w.set_sheet_ok(ok.into());
-            w.set_secret(secret);
+            w.set_sheet_fields(0);
+            w.set_sheet_ok("".into());
             w.set_sheet_open(true);
         });
     }
 
     fn close(&mut self) {
-        self.form = Form::None;
-        ui(&self.win, |w| {
-            w.set_sheet_open(false);
-            view::clear_fields(&w);
-        });
+        ui(&self.win, |w| w.set_sheet_open(false));
     }
 
     fn menu(&mut self) -> Done {
-        let (enabled, has_keys, unlocked) = self.client()?.e2ee_state()?;
-        let s = *self.settings.lock().unwrap();
-        let onoff = |b: bool| if b { "Ein" } else { "Aus" };
-        let mut items = vec![item("newchat", "Neuer Chat", ""), item("newgroup", "Neue Gruppe", ""), item("search", "Suchen", ""), item("bookmarks", "Lesezeichen", ""), item("archived", "Archivierte Chats", "")];
-        if enabled && !has_keys {
-            items.push(item("setupkeys", "Verschlüsselung einrichten", "Ende-zu-Ende-Verschlüsselung ist eingeschaltet"));
+        let items = vec![
+            item("n:newchat", "Neuer Chat oder Gruppe", ""),
+            item("n:search", "Suchen", ""),
+            item("n:notifications", "Mitteilungen", ""),
+            item("n:bookmarks", "Lesezeichen", ""),
+            item("n:reminders", "Erinnerungen", ""),
+            item("n:archived", "Archivierte Chats", ""),
+            item("n:settings", "Einstellungen", "Profil, Status, Sicherheit, Datenschutz, Updates"),
+        ];
+        let mut items = items;
+        if self.client()?.api("GET", "api/bootstrap", None)?["me"]["role"] == "admin" {
+            items.push(item("admin", "Administration", ""));
         }
-        if has_keys && !unlocked {
-            items.push(item("unlock", "Verschlüsselung entsperren", ""));
-        }
-        if has_keys {
-            items.push(item("passphrase", "Passphrase ändern", ""));
-        }
-        items.extend([
-            item("status", "Statusmeldung", ""),
-            item("password", "Passwort ändern", ""),
-            item("notify", "Benachrichtigungen", onoff(s.notify)),
-            item("channel", "Update-Kanal", if s.beta { "Beta (auch Vorabversionen)" } else { "Stable" }),
-            item("autoupdate", "Automatische Updates", onoff(s.auto_update)),
-            item("checkupdate", "Jetzt nach Updates suchen", ""),
-            item("web", "Im Browser öffnen", "Weitere Einstellungen und Administration"),
-            item("about", "Über VylarisChat", ""),
-            item("logout", "Abmelden", ""),
-        ]);
-        self.sheet(Form::None, "Menü", "", items, &[], "", false);
+        items.push(item("web", "Im Browser öffnen", ""));
+        items.push(item("logout", "Abmelden", ""));
+        self.sheet("Menü", items);
         Ok(())
     }
 
     fn chat_menu(&mut self) -> Done {
         let Some(c) = self.conversations.iter().find(|c| c.id == self.open).cloned() else { return Ok(()) };
-        let mut items = vec![item("info", "Mitglieder", ""), item("mute", if c.muted { "Stummschaltung aufheben" } else { "Stummschalten" }, ""), item("pinchat", if c.pinned { "Nicht mehr anheften" } else { "Chat anheften" }, ""), item("archive", if c.archived { "Aus dem Archiv holen" } else { "Archivieren" }, "")];
+        let mut items = vec![item("n:info", if c.kind == "group" { "Gruppeninfo und Mitglieder" } else { "Details" }, ""), item("n:search:chat", "In diesem Chat suchen", ""), item("n:pins", "Angeheftete Nachrichten", ""), item("n:files", "Dateien und Links", "")];
         items.push(item("poll", "Umfrage erstellen", ""));
         items.push(item("event", "Termin erstellen", ""));
-        items.push(item("meeting", "Videomeeting starten", "Öffnet im Browser, nicht Ende-zu-Ende-verschlüsselt"));
-        if c.kind == "group" {
-            items.extend([item("addmember", "Mitglied hinzufügen", ""), item("rename", "Gruppe umbenennen", ""), item("leave", "Gruppe verlassen", "")]);
+        items.push(item("meeting", "Videomeeting starten", "Läuft im Browser, nicht Ende-zu-Ende-verschlüsselt"));
+        if c.muted {
+            items.push(item("unmute", "Stummschaltung aufheben", ""));
+        } else {
+            items.extend([item("mute:60", "1 Stunde stummschalten", ""), item("mute:480", "8 Stunden stummschalten", ""), item("mute:10080", "1 Woche stummschalten", ""), item("mute:0", "Dauerhaft stummschalten", "")]);
         }
-        self.sheet(Form::None, &c.name, "", items, &[], "", false);
+        items.push(item("markunread", "Als ungelesen markieren", ""));
+        items.push(item("pinchat", if c.pinned { "Nicht mehr anheften" } else { "Chat anheften" }, ""));
+        items.push(item("archive", if c.archived { "Aus dem Archiv holen" } else { "Archivieren" }, ""));
+        self.sheet(&c.name, items);
         Ok(())
     }
 
-    fn find_user(&mut self, name: &str) -> Result<i64, String> {
+    pub fn find_user(&mut self, name: &str) -> Result<i64, String> {
         let wanted = name.trim().trim_start_matches('@').to_lowercase();
-        let query: String = wanted.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-        let v = self.client()?.api("GET", &format!("api/users?q={query}"), None)?;
+        let path = format!("api/users?q={}", pages::query(&wanted));
+        let v = self.client()?.api("GET", &path, None)?;
         let users = v["users"].as_array().cloned().unwrap_or_default();
         let exact = users.iter().find(|u| ["username", "email", "display_name"].iter().any(|k| u[*k].as_str().is_some_and(|x| x.to_lowercase() == wanted)));
         exact.or(if users.len() == 1 { users.first() } else { None }).and_then(|u| u["id"].as_i64()).ok_or(format!("Person «{}» ist nicht eindeutig oder unbekannt.", name.trim()))
     }
 
-    fn open_chat(&mut self, id: i64) -> Done {
+    pub fn open_chat(&mut self, id: i64) -> Done {
         self.close();
+        self.save_draft();
         self.refresh_list()?;
         let name = self.conversations.iter().find(|c| c.id == id).map(|c| c.name.clone()).unwrap_or_default();
-        self.reset_chat();
-        self.open = id;
         ui(&self.win, move |w| {
             w.set_current(id as i32);
             w.set_current_name(name.into());
             w.set_messages(ModelRc::default());
         });
-        self.refresh(true)
+        self.enter_chat(id)
     }
 
-    fn prefs(&mut self, key: &str, value: bool) -> Done {
+    fn enter_chat(&mut self, id: i64) -> Done {
+        self.save_draft();
+        self.reset_chat();
+        self.open = id;
+        self.refresh(true)?;
+        self.load_draft()
+    }
+
+    /// Chat öffnen und so weit zurückblättern, bis die Nachricht sichtbar ist.
+    pub fn open_at(&mut self, cid: i64, message: i64) -> Done {
+        self.open_chat(cid)?;
+        for _ in 0..20 {
+            if self.visible().iter().any(|m| m.id == message) || !self.has_older {
+                break;
+            }
+            self.load_older()?;
+        }
+        if !self.visible().iter().any(|m| m.id == message) {
+            // Antwort in einem Thread: den Thread öffnen.
+            let v = self.client()?.api("GET", &format!("api/messages/{message}"), None)?;
+            let root = v["message"]["thread_root_id"].as_i64().ok_or("Die Nachricht ist nicht mehr verfügbar.")?;
+            self.thread = Some(root);
+            self.set_context();
+            self.refresh(false)?;
+        }
+        self.selected = message;
+        self.show();
+        Ok(())
+    }
+
+    pub fn leave_chat(&mut self) {
+        self.reset_chat();
+        self.open = 0;
+        ui(&self.win, |w| {
+            w.set_current(0);
+            w.set_messages(ModelRc::default());
+        });
+    }
+
+    fn load_older(&mut self) -> Done {
+        let first = self.visible().first().map(|m| m.id);
         let cid = self.open;
-        self.client()?.api("PATCH", &format!("api/conversations/{cid}/prefs"), Some(json!({ key: value })))?;
+        let (mut list, has_older) = self.client()?.messages(cid, first)?;
+        list.append(&mut self.older);
+        // Bisher neueste Seite mitbehalten, damit beim Nachladen keine Lücke entsteht.
+        for m in &self.latest {
+            if !list.iter().any(|x| x.id == m.id) {
+                list.push(m.clone());
+            }
+        }
+        list.sort_by_key(|m| m.id);
+        self.older = list;
+        self.has_older = has_older;
+        self.show();
+        Ok(())
+    }
+
+    // ------------------------------------------------------------ Entwürfe
+
+    fn set_draft(&mut self, text: String) {
+        self.draft = text.clone();
+        ui(&self.win, move |w| {
+            w.set_draft(text.into());
+            w.set_suggestions(ModelRc::default());
+        });
+    }
+
+    fn save_draft(&mut self) {
+        self.draft_changed = None;
+        if self.open == 0 || self.edit.is_some() || self.draft == self.draft_saved {
+            return;
+        }
+        let (cid, thread, reply, text) = (self.open, self.thread, self.reply, self.draft.clone());
+        if self.client().and_then(|c| c.save_draft(cid, thread, reply, &text)).is_ok() {
+            self.draft_saved = text;
+        }
+    }
+
+    fn load_draft(&mut self) -> Done {
+        let (cid, thread) = (self.open, self.thread);
+        let text = self.client()?.draft(cid, thread).unwrap_or_default();
+        self.draft_saved = text.clone();
+        self.set_draft(text);
+        Ok(())
+    }
+
+    fn typed(&mut self, text: String) -> Done {
+        self.draft = text.clone();
+        self.draft_changed = Some(Instant::now());
+        let cid = self.open;
+        if cid != 0 && !text.trim().is_empty() && self.typing_sent.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+            self.typing_sent = Some(Instant::now());
+            let _ = self.client()?.api("POST", &format!("api/conversations/{cid}/typing"), Some(json!({})));
+        }
+        // Vorschläge für @Erwähnungen.
+        let word = text.rsplit(char::is_whitespace).next().unwrap_or("");
+        let mut found = Vec::new();
+        if let Some(start) = word.strip_prefix('@') {
+            if self.members.0 != cid {
+                let v = self.client()?.api("GET", &format!("api/conversations/{cid}"), None)?;
+                let me = self.client()?.my_id();
+                let list = v["conversation"]["members"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|m| m["id"].as_i64() != Some(me))
+                    .map(|m| (m["username"].as_str().unwrap_or("").to_string(), m["display_name"].as_str().unwrap_or("").to_string()))
+                    .collect();
+                self.members = (cid, list);
+            }
+            let start = start.to_lowercase();
+            found = self.members.1.iter().filter(|(u, n)| u.to_lowercase().starts_with(&start) || n.to_lowercase().starts_with(&start)).take(4).map(|(u, n)| item(u.clone(), format!("@{u} ({n})"), "")).collect();
+        }
+        ui(&self.win, move |w| w.set_suggestions(view::model(found)));
+        Ok(())
+    }
+
+    fn prefs(&mut self, body: Value) -> Done {
+        let cid = self.open;
+        self.client()?.api("PATCH", &format!("api/conversations/{cid}/prefs"), Some(body))?;
         self.close();
         self.refresh_list()
     }
@@ -424,179 +703,184 @@ impl Worker {
     fn item(&mut self, id: &str) -> Done {
         let cid = self.open;
         let current = self.conversations.iter().find(|c| c.id == cid).cloned();
-        match id {
-            "newchat" => self.sheet(Form::NewChat, "Neuer Chat", "Benutzername, Name oder E-Mail der Person.", vec![], &["Person"], "Chat öffnen", false),
-            "newgroup" => self.sheet(Form::NewGroup, "Neue Gruppe", "Mitglieder mit Komma trennen.", vec![], &["Gruppenname", "Mitglieder"], "Erstellen", false),
-            "search" => self.sheet(Form::Search, "Suchen", "Verschlüsselte Nachrichten kann der Server nicht durchsuchen.", vec![], &["Suchbegriff"], "Suchen", false),
-            "status" => self.sheet(Form::Status, "Statusmeldung", "Leer lassen, um sie zu entfernen.", vec![], &["Status"], "Speichern", false),
-            "password" => self.sheet(Form::Password, "Passwort ändern", "", vec![], &["Bisheriges Passwort", "Neues Passwort", "Neues Passwort wiederholen"], "Ändern", true),
-            "setupkeys" => self.sheet(Form::SetupKeys, "Verschlüsselung einrichten", "Wähle eine Passphrase mit mindestens 10 Zeichen. Sie kann nicht wiederhergestellt werden: ohne sie sind verschlüsselte Nachrichten auf neuen Geräten nicht lesbar.", vec![], &["Passphrase", "Passphrase wiederholen"], "Einrichten", true),
-            "passphrase" => self.sheet(Form::Passphrase, "Passphrase ändern", "", vec![], &["Bisherige Passphrase", "Neue Passphrase", "Neue wiederholen"], "Ändern", true),
-            "unlock" => {
+        if let Some(page) = id.strip_prefix("n:") {
+            self.close();
+            self.history.clear();
+            self.page = None;
+            return self.native(page);
+        }
+        let (verb, arg) = id.split_once(':').unwrap_or((id, ""));
+        match verb {
+            "admin" => {
                 self.close();
-                ui(&self.win, |w| w.set_screen("unlock".into()));
-            }
-            "notify" | "channel" | "autoupdate" => {
-                {
-                    let mut s = self.settings.lock().unwrap();
-                    match id {
-                        "notify" => s.notify = !s.notify,
-                        "channel" => s.beta = !s.beta,
-                        _ => s.auto_update = !s.auto_update,
-                    }
-                    s.save();
-                }
-                if id == "channel" {
-                    let _ = self.updater.send(false);
-                }
-                self.menu()?;
-            }
-            "checkupdate" => {
-                self.sheet(Form::None, "Updates", "Suche läuft …", vec![], &[], "", false);
-                let _ = self.updater.send(true);
+                self.history.clear();
+                self.page = None;
+                return self.admin_page();
             }
             "web" => {
-                let base = self.client()?.base.clone();
-                let _ = open::that_detached(base);
+                open_external(&self.client()?.base.clone());
                 self.close();
             }
-            "about" => self.sheet(Form::None, "Über VylarisChat", concat!("Version ", env!("CHAT_VERSION"), ". powered by VylarisChat"), vec![], &[], "", false),
             "logout" => return self.logout(),
-            "bookmarks" => {
-                let v = self.client()?.api("GET", "api/bookmarks", None)?;
-                let items = v["bookmarks"].as_array().into_iter().flatten().filter_map(|b| {
-                    let conv = b["conversation_id"].as_i64()?;
-                    let chat = self.conversations.iter().find(|c| c.id == conv).map(|c| c.name.as_str()).unwrap_or("Unterhaltung");
-                    let label = format!("{} in {chat}", b["sender_name"].as_str().unwrap_or(""));
-                    Some(item(format!("open:{conv}"), label, b["preview"].as_str().unwrap_or("")))
-                }).collect();
-                self.sheet(Form::None, "Lesezeichen", "", items, &[], "", false);
+            "unmute" => return self.prefs(json!({ "muted": false })),
+            "mute" => {
+                let minutes: i64 = arg.parse().unwrap_or(0);
+                let mut body = json!({ "muted": true });
+                if minutes > 0 {
+                    body["mute_until"] = json!(in_minutes(minutes));
+                }
+                return self.prefs(body);
             }
-            "archived" => {
-                let items: Vec<Item> = self.conversations.iter().filter(|c| c.archived).map(|c| item(format!("open:{}", c.id), c.name.clone(), c.preview.clone())).collect();
-                let text = if items.is_empty() { "Keine archivierten Chats." } else { "" };
-                self.sheet(Form::None, "Archivierte Chats", text, items, &[], "", false);
+            "pinchat" => return self.prefs(json!({ "pinned": !current.is_some_and(|c| c.pinned) })),
+            "archive" => return self.prefs(json!({ "archived": !current.is_some_and(|c| c.archived) })),
+            "markunread" => {
+                self.client()?.api("POST", &format!("api/conversations/{cid}/unread"), Some(json!({})))?;
+                self.close();
+                self.leave_chat();
+                return self.refresh_list();
             }
-            "info" => {
-                let v = self.client()?.api("GET", &format!("api/conversations/{cid}"), None)?;
-                let items = v["conversation"]["members"].as_array().into_iter().flatten().map(|m| item("none", m["display_name"].as_str().unwrap_or(""), m["username"].as_str().unwrap_or(""))).collect();
-                self.sheet(Form::None, "Mitglieder", "", items, &[], "", false);
-            }
-            "mute" => return self.prefs("muted", !current.is_some_and(|c| c.muted)),
-            "pinchat" => return self.prefs("pinned", !current.is_some_and(|c| c.pinned)),
-            "archive" => return self.prefs("archived", !current.is_some_and(|c| c.archived)),
-            "poll" => self.sheet(Form::Poll, "Umfrage erstellen", "Antworten mit Semikolon trennen. Umfragen sind nicht Ende-zu-Ende-verschlüsselt.", vec![], &["Frage", "Antworten"], "Erstellen", false),
-            "event" => self.sheet(Form::Event, "Termin erstellen", "Zeit als TT.MM.JJJJ HH:MM. Termine sind nicht Ende-zu-Ende-verschlüsselt.", vec![], &["Titel", "Beginn", "Ort"], "Erstellen", false),
+            "poll" => self.poll_page(),
+            "event" => self.event_page(None),
             "meeting" => {
-                let c = self.client()?;
-                c.api("POST", &format!("api/conversations/{cid}/meeting"), Some(json!({})))?;
-                let _ = open::that_detached(c.base.clone());
+                let v = self.client()?.api("POST", &format!("api/conversations/{cid}/meeting"), Some(json!({})))?;
+                open_external(v["link"]["url"].as_str().or(v["link"].as_str()).unwrap_or(""));
                 self.close();
                 return self.refresh(false);
             }
-            "addmember" => self.sheet(Form::AddMember, "Mitglied hinzufügen", "", vec![], &["Person"], "Hinzufügen", false),
-            "rename" => self.sheet(Form::Rename, "Gruppe umbenennen", "", vec![], &["Neuer Name"], "Speichern", false),
-            "leave" => self.sheet(Form::Leave, "Gruppe verlassen", "Du verlierst den Zugriff auf diese Gruppe.", vec![], &[], "Verlassen", false),
-            _ => {
-                if let Some(n) = id.strip_prefix("open:").and_then(|n| n.parse().ok()) {
-                    return self.open_chat(n);
+            "forward" => {
+                let target: i64 = arg.parse().map_err(|_| "Ungültig.")?;
+                for m in std::mem::take(&mut self.forwarding) {
+                    self.client()?.forward(&m, target)?;
                 }
+                self.close();
+                self.selecting = false;
+                self.marked.clear();
+                self.show();
+                return self.refresh_list();
             }
+            "remind" => {
+                let (message, minutes) = arg.split_once(':').ok_or("Ungültig.")?;
+                if minutes == "custom" {
+                    self.close();
+                    self.remind_page(message);
+                    return Ok(());
+                }
+                let at = in_minutes(minutes.parse().map_err(|_| "Ungültig.")?);
+                self.client()?.api("PUT", &format!("api/messages/{message}/reminder"), Some(json!({ "remind_at": at })))?;
+                self.close();
+            }
+            _ => {}
         }
         Ok(())
     }
 
-    fn submit(&mut self, [a, b, c]: [String; 3]) -> Done {
+    // ---------------------------------------------------------- Formulare
+
+    pub(crate) fn admin_page(&mut self) -> Done {
+        const SECTIONS: [(&str, &str); 14] = [("Übersicht", "admin"), ("Benutzer", "admin/users"), ("Gruppen", "admin/groups"), ("Meldungen", "admin/reports"), ("Einstellungen", "admin/settings"), ("Sicherheit", "admin/security"), ("Datenschutz", "admin/privacy"), ("KI-Assistent", "admin/ai"), ("Videomeetings", "admin/meets"), ("Betrieb", "admin/operations"), ("Sicherungen", "admin/backup"), ("Updates", "admin/update"), ("Tests", "admin/tests"), ("Protokoll", "admin/logs")];
+        let mut p = Page::new("Administration");
+        for (label, path) in SECTIONS {
+            p.link(label, format!("go:{path}"));
+        }
+        p.link("Einrichtungsassistent", "go:admin/wizard");
+        p.link("Änderungsprotokoll", "go:admin/changelog");
+        self.show_page(Source::Native("admin".into()), p);
+        Ok(())
+    }
+
+    fn poll_page(&mut self) {
+        self.close();
+        let mut p = Page::new("Umfrage erstellen");
+        p.text("Umfragen sind nicht Ende-zu-Ende-verschlüsselt.");
+        p.input(Kind::Field, "question", "Frage", "");
+        p.input(Kind::Area, "options", "Antworten (eine pro Zeile)", "");
+        p.input(Kind::Check, "multiple", "Mehrere Antworten möglich", "1");
+        p.input(Kind::Check, "anonymous", "Anonym abstimmen", "1");
+        p.input(Kind::Field, "closes", "Endet am TT.MM.JJJJ HH:MM (optional)", "");
+        p.button("Erstellen", "n:save-poll", false);
+        self.page = None;
+        self.history.clear();
+        self.show_page(Source::Native("poll".into()), p);
+    }
+
+    fn event_page(&mut self, message: Option<&Message>) {
+        self.close();
+        let e = message.map(|m| m.data["event"].clone()).unwrap_or_default();
+        let at = |v: &Value| {
+            v.as_str()
+                .and_then(|t| chrono::DateTime::parse_from_rfc3339(t).ok())
+                .map(|d| d.with_timezone(&chrono::Local).format("%d.%m.%Y %H:%M").to_string())
+                .unwrap_or_default()
+        };
+        let day = |v: &Value| v.as_str().and_then(|t| chrono::NaiveDate::parse_from_str(t, "%Y-%m-%d").ok()).map(|d| d.format("%d.%m.%Y").to_string()).unwrap_or_default();
+        let all_day = e["all_day"] == true;
+        let mut p = Page::new(if message.is_some() { "Termin bearbeiten" } else { "Termin erstellen" });
+        p.text("Termine sind nicht Ende-zu-Ende-verschlüsselt.");
+        p.input(Kind::Field, "title", "Titel", e["title"].as_str().unwrap_or(""));
+        p.input(Kind::Check, "all_day", "Ganztägig", "1").checked = all_day;
+        let (start, end) = if all_day { (day(&e["start_date"]), day(&e["end_date"])) } else { (at(&e["starts_at"]), at(&e["ends_at"])) };
+        p.input(Kind::Field, "start", "Beginn TT.MM.JJJJ HH:MM (ganztägig nur Datum)", &start);
+        p.input(Kind::Field, "end", "Ende (optional)", &end);
+        p.input(Kind::Field, "location", "Ort", e["location"].as_str().unwrap_or(""));
+        p.input(Kind::Area, "description", "Beschreibung", e["description"].as_str().unwrap_or(""));
+        let target = e["id"].as_i64().unwrap_or(0);
+        p.button("Speichern", format!("n:save-event:{target}"), false);
+        self.page = None;
+        self.history.clear();
+        self.show_page(Source::Native("event".into()), p);
+    }
+
+    fn remind_page(&mut self, message: &str) {
+        let mut p = Page::new("Erinnerung");
+        p.input(Kind::Field, "at", "Zeitpunkt TT.MM.JJJJ HH:MM", "");
+        p.button("Erinnern", format!("n:save-remind:{message}"), false);
+        self.page = None;
+        self.history.clear();
+        self.show_page(Source::Native("remind".into()), p);
+    }
+
+    /// Aktionen der Formulare zu Nachrichten und Chats.
+    pub fn message_page(&mut self, name: &str, number: i64, _here: Source) -> Done {
         let cid = self.open;
-        match self.form.clone() {
-            Form::None => return Ok(()),
-            Form::NewChat => {
-                let uid = self.find_user(&a)?;
-                let v = self.client()?.api("POST", "api/conversations/direct", Some(json!({ "user_id": uid })))?;
-                let id = v["id"].as_i64().or(v["conversation"]["id"].as_i64()).or(v["conversation_id"].as_i64()).ok_or("Unerwartete Antwort.")?;
-                return self.open_chat(id);
-            }
-            Form::NewGroup => {
-                let mut ids = Vec::new();
-                for name in b.split(',').filter(|n| !n.trim().is_empty()) {
-                    ids.push(self.find_user(name)?);
+        let f = self.page.as_ref().map(|p| p.page.clone()).unwrap_or_default();
+        match name {
+            "save-poll" => {
+                let options = f.value("options");
+                let options: Vec<&str> = options.lines().map(str::trim).filter(|o| !o.is_empty()).collect();
+                let mut body = json!({ "question": f.value("question"), "options": options, "multiple": f.checked("multiple"), "anonymous": f.checked("anonymous") });
+                if !f.value("closes").trim().is_empty() {
+                    body["closes_at"] = json!(parse_time(&f.value("closes"))?);
                 }
-                let v = self.client()?.api("POST", "api/conversations/group", Some(json!({ "name": a, "description": "", "member_ids": ids })))?;
-                let id = v["id"].as_i64().or(v["conversation"]["id"].as_i64()).or(v["conversation_id"].as_i64()).ok_or("Unerwartete Antwort.")?;
-                return self.open_chat(id);
+                self.client()?.api("POST", &format!("api/conversations/{cid}/polls"), Some(body))?;
             }
-            Form::Search => {
-                let query: String = a.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-                let v = self.client()?.api("GET", &format!("api/search?q={query}"), None)?;
-                let items: Vec<Item> = v["messages"].as_array().into_iter().flatten().filter_map(|m| {
-                    let conv = m["conversation_id"].as_i64()?;
-                    let label = format!("{} in {}", m["sender_name"].as_str().unwrap_or(""), m["conversation_name"].as_str().unwrap_or(""));
-                    Some(item(format!("open:{conv}"), label, m["snippet"].as_str().unwrap_or("")))
-                }).collect();
-                let text = if items.is_empty() { "Keine Treffer." } else { "" };
-                self.sheet(Form::None, "Treffer", text, items, &[], "", false);
-                return Ok(());
-            }
-            Form::Status => {
-                self.client()?.api("PATCH", "api/me", Some(json!({ "status_message": a })))?;
-            }
-            Form::Password => {
-                if b != c {
-                    return Err("Die neuen Passwörter stimmen nicht überein.".into());
+            "save-event" => {
+                let all_day = f.checked("all_day");
+                let mut body = json!({ "title": f.value("title"), "location": f.value("location"), "description": f.value("description"), "all_day": all_day });
+                if all_day {
+                    let start = parse_date(&f.value("start"))?;
+                    body["end_date"] = json!(if f.value("end").trim().is_empty() { start.clone() } else { parse_date(&f.value("end"))? });
+                    body["start_date"] = json!(start);
+                } else {
+                    body["starts_at"] = json!(parse_time(&f.value("start"))?);
+                    body["ends_at"] = json!(if f.value("end").trim().is_empty() { String::new() } else { parse_time(&f.value("end"))? });
                 }
-                self.client()?.api("POST", "api/me/password", Some(json!({ "current": a, "new": b })))?;
+                let (method, path) = if number > 0 { ("PATCH", format!("api/events/{number}")) } else { ("POST", format!("api/conversations/{cid}/events")) };
+                self.client()?.api(method, &path, Some(body))?;
             }
-            Form::SetupKeys => {
-                if a != b {
-                    return Err("Die Passphrasen stimmen nicht überein.".into());
-                }
-                let der = self.client()?.setup_e2ee(&a)?;
-                let _ = vault::save("device.key", &der);
-                ui(&self.win, |w| w.set_locked(false));
+            "save-remind" => {
+                let at = parse_time(&f.value("at"))?;
+                self.client()?.api("PUT", &format!("api/messages/{number}/reminder"), Some(json!({ "remind_at": at })))?;
             }
-            Form::Passphrase => {
-                if b != c {
-                    return Err("Die neuen Passphrasen stimmen nicht überein.".into());
-                }
-                self.client()?.change_passphrase(&a, &b)?;
+            "save-report" => {
+                self.client()?.api("POST", &format!("api/messages/{number}/report"), Some(json!({ "reason": f.value("reason") })))?;
             }
-            Form::AddMember => {
-                let uid = self.find_user(&a)?;
-                self.client()?.api("POST", &format!("api/conversations/{cid}/members"), Some(json!({ "user_ids": [uid] })))?;
-            }
-            Form::Rename => {
-                self.client()?.api("PATCH", &format!("api/conversations/{cid}"), Some(json!({ "name": a })))?;
-                let name = a.clone();
-                ui(&self.win, move |w| w.set_current_name(name.into()));
-            }
-            Form::Poll => {
-                let options: Vec<&str> = b.split(';').map(str::trim).filter(|o| !o.is_empty()).collect();
-                self.client()?.api("POST", &format!("api/conversations/{cid}/polls"), Some(json!({ "question": a, "options": options })))?;
-            }
-            Form::Event => {
-                let start = chrono::NaiveDateTime::parse_from_str(b.trim(), "%d.%m.%Y %H:%M")
-                    .ok()
-                    .and_then(|d| d.and_local_timezone(chrono::Local).earliest())
-                    .ok_or("Bitte den Beginn als TT.MM.JJJJ HH:MM angeben.")?;
-                self.client()?.api("POST", &format!("api/conversations/{cid}/events"), Some(json!({ "title": a, "starts_at": start.to_rfc3339(), "location": c, "all_day": false })))?;
-            }
-            Form::Delete(mid) => {
-                self.client()?.api("DELETE", &format!("api/messages/{mid}"), None)?;
+            "confirm-delete" => {
+                self.client()?.api("DELETE", &format!("api/messages/{number}"), None)?;
                 self.selected = 0;
             }
-            Form::Leave => {
-                self.client()?.api("POST", &format!("api/conversations/{cid}/leave"), Some(json!({})))?;
-                self.close();
-                self.reset_chat();
-                self.open = 0;
-                ui(&self.win, |w| {
-                    w.set_current(0);
-                    w.set_messages(ModelRc::default());
-                });
-                return self.refresh_list();
-            }
+            _ => return Ok(()),
         }
-        self.close();
+        self.close_page();
         self.refresh(false)
     }
 
@@ -604,6 +888,8 @@ impl Worker {
         let Some(m) = self.visible().into_iter().find(|m| m.id == self.selected) else { return Ok(()) };
         let (verb, arg) = id.split_once(':').unwrap_or((id, ""));
         let mid = m.id;
+        let event = m.data["event"]["id"].as_i64().unwrap_or(0);
+        let meeting = m.data["meeting"]["id"].as_i64().unwrap_or(0);
         match verb {
             "reply" => {
                 self.reply = Some(mid);
@@ -611,26 +897,54 @@ impl Worker {
                 self.set_context();
             }
             "edit" => {
+                self.save_draft();
                 self.edit = Some(mid);
                 self.reply = None;
                 self.set_context();
-                let text = m.text.clone();
-                ui(&self.win, move |w| w.set_draft(text.into()));
+                self.set_draft(m.text.clone());
             }
             "thread" => {
+                self.save_draft();
                 self.thread = Some(mid);
                 self.selected = 0;
                 self.set_context();
+                self.refresh(false)?;
+                return self.load_draft();
             }
-            "delete" => self.sheet(Form::Delete(mid), "Nachricht löschen", "Die Nachricht wird für alle gelöscht.", vec![], &[], "Löschen", false),
+            "copy" => return copy(&m.text),
+            "forward" => self.choose_target(vec![m.clone()]),
+            "note" => match self.conversations.iter().find(|c| c.kind == "notes").map(|c| c.id) {
+                // Verschlüsselte Inhalte kann nur das Gerät neu verschlüsseln.
+                Some(notes) => self.client()?.forward(&m, notes)?,
+                None => {
+                    self.client()?.api("POST", &format!("api/messages/{mid}/notes"), Some(json!({})))?;
+                }
+            },
+            "remind" => {
+                let items = [("30", "In 30 Minuten"), ("60", "In 1 Stunde"), ("180", "In 3 Stunden"), ("1440", "Morgen um diese Zeit"), ("custom", "Zeitpunkt wählen")].iter().map(|(v, l)| item(format!("remind:{mid}:{v}"), *l, "")).collect();
+                self.sheet("Erinnern", items);
+            }
+            "delete" => {
+                let mut p = Page::new("Nachricht löschen");
+                p.text("Die Nachricht wird für alle gelöscht.");
+                p.text(m.text.clone());
+                p.button("Löschen", format!("n:confirm-delete:{mid}"), false);
+                self.page = None;
+                self.history.clear();
+                self.show_page(Source::Native("delete".into()), p);
+            }
+            "report" => {
+                let mut p = Page::new("Nachricht melden");
+                p.input(Kind::Area, "reason", "Grund", "");
+                p.button("Melden", format!("n:save-report:{mid}"), false);
+                self.page = None;
+                self.history.clear();
+                self.show_page(Source::Native("report".into()), p);
+            }
             "save" => {
                 let a = arg.parse::<usize>().ok().and_then(|i| m.attachments.get(i)).cloned().ok_or("Anhang nicht gefunden.")?;
-                // Nur speichern, nie automatisch öffnen.
-                let file = a.name.rsplit(['/', '\\']).next().unwrap_or("Datei").to_string();
-                if let Some(target) = rfd::FileDialog::new().set_file_name(file).save_file() {
-                    let data = self.client()?.download(m.conversation_id, &a)?;
-                    std::fs::write(target, data).map_err(|e| format!("Speichern fehlgeschlagen ({e})."))?;
-                }
+                let data = self.client()?.download(m.conversation_id, &a)?;
+                return save_file(&a.name, &data);
             }
             "vote" => {
                 let chosen: i64 = arg.parse().map_err(|_| "Ungültig.")?;
@@ -646,9 +960,50 @@ impl Worker {
                 let pid = poll["id"].as_i64().unwrap_or(0);
                 self.client()?.api("POST", &format!("api/polls/{pid}/vote"), Some(json!({ "option_ids": ids })))?;
             }
+            "close-poll" => {
+                let pid = m.data["poll"]["id"].as_i64().unwrap_or(0);
+                self.client()?.api("POST", &format!("api/polls/{pid}/close"), Some(json!({})))?;
+            }
+            "voters" => {
+                let items = m.data["poll"]["options"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .map(|o| item("none", format!("{}: {}", o["label"].as_str().unwrap_or(""), o["votes"]), o["voters"].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")))
+                    .collect();
+                self.sheet("Stimmen", items);
+                return Ok(());
+            }
             "rsvp" => {
-                let eid = m.data["event"]["id"].as_i64().unwrap_or(0);
-                self.client()?.api("POST", &format!("api/events/{eid}/rsvp"), Some(json!({ "status": arg })))?;
+                self.client()?.api("POST", &format!("api/events/{event}/rsvp"), Some(json!({ "status": arg })))?;
+            }
+            "event-edit" => self.event_page(Some(&m)),
+            "event-cancel" => {
+                self.client()?.api("POST", &format!("api/events/{event}/cancel"), Some(json!({})))?;
+            }
+            "event-info" => {
+                let e = &m.data["event"];
+                let mut p = Page::new("Termin");
+                p.heading(e["title"].as_str().unwrap_or(""));
+                p.text(e["location"].as_str().unwrap_or(""));
+                p.text(e["description"].as_str().unwrap_or(""));
+                for (key, label) in [("yes", "Zugesagt"), ("maybe", "Vielleicht"), ("no", "Abgesagt")] {
+                    let names = e["names"][key].as_array().into_iter().flatten().filter_map(Value::as_str).collect::<Vec<_>>().join(", ");
+                    if !names.is_empty() {
+                        p.text(format!("{label}: {names}"));
+                    }
+                }
+                self.page = None;
+                self.history.clear();
+                self.show_page(Source::Native("event-info".into()), p);
+            }
+            "ics" => return self.open_server(&format!("calendar/event/{event}")),
+            "join" => {
+                let v = self.client()?.api("POST", &format!("api/meetings/{meeting}/join"), Some(json!({})))?;
+                open_external(v["link"]["url"].as_str().unwrap_or(""));
+            }
+            "end-meeting" => {
+                self.client()?.api("POST", &format!("api/meetings/{meeting}/end"), Some(json!({})))?;
             }
             "react" => {
                 let emoji = arg.parse::<usize>().ok().and_then(|i| view::REACTIONS.get(i)).ok_or("Ungültig.")?.0;
@@ -658,12 +1013,19 @@ impl Worker {
                 let set = m.data[if verb == "pin" { "pinned" } else { "bookmarked" }] == true;
                 self.client()?.api(if set { "DELETE" } else { "PUT" }, &format!("api/messages/{mid}/{verb}"), Some(json!({})))?;
             }
-            "web" => {
-                let _ = open::that_detached(self.client()?.base.clone());
+            "unread" => {
+                let cid = self.open;
+                self.client()?.api("POST", &format!("api/conversations/{cid}/unread"), Some(json!({ "message_id": mid })))?;
+                self.leave_chat();
+                return self.refresh_list();
+            }
+            "select" => {
+                self.selecting = true;
+                self.marked = vec![mid];
             }
             _ => {}
         }
-        if matches!(verb, "reply" | "edit" | "save" | "delete" | "web") {
+        if matches!(verb, "reply" | "edit" | "forward" | "remind" | "delete" | "report" | "event-edit" | "event-info" | "join" | "select") {
             self.show();
             Ok(())
         } else {
@@ -671,9 +1033,102 @@ impl Worker {
         }
     }
 
+    fn choose_target(&mut self, messages: Vec<Message>) {
+        self.forwarding = messages;
+        let items = self.conversations.iter().filter(|c| !c.archived).map(|c| item(format!("forward:{}", c.id), c.name.clone(), "")).collect();
+        self.sheet("Weiterleiten an", items);
+    }
+
+    fn selection(&mut self, what: &str) -> Done {
+        let chosen: Vec<Message> = self.visible().into_iter().filter(|m| self.marked.contains(&m.id) && !m.deleted).collect();
+        match what {
+            "copy" => copy(&chosen.iter().map(|m| format!("{}: {}", m.sender, m.text)).collect::<Vec<_>>().join("\n"))?,
+            "forward" => {
+                self.choose_target(chosen);
+                return Ok(());
+            }
+            "bookmark" => {
+                for m in &chosen {
+                    self.client()?.api("PUT", &format!("api/messages/{}/bookmark", m.id), Some(json!({})))?;
+                }
+            }
+            "delete" => {
+                if chosen.iter().any(|m| !m.own) {
+                    return Err("Es können nur eigene Nachrichten gelöscht werden.".into());
+                }
+                for m in &chosen {
+                    self.client()?.api("DELETE", &format!("api/messages/{}", m.id), None)?;
+                }
+            }
+            _ => {}
+        }
+        self.selecting = false;
+        self.marked.clear();
+        self.selected = 0;
+        self.refresh(false)
+    }
+
+    // ------------------------------------------------------ Sprache und Bilder
+
+    fn record(&mut self) -> Done {
+        match self.recorder.take() {
+            None => {
+                if self.open == 0 {
+                    return Ok(());
+                }
+                self.recorder = Some(Recorder::start()?);
+                ui(&self.win, |w| w.set_recording(true));
+                Ok(())
+            }
+            Some(recorder) => {
+                ui(&self.win, |w| w.set_recording(false));
+                let (data, duration) = recorder.finish()?;
+                let (cid, thread) = (self.open, self.thread);
+                self.client()?.send_voice(cid, &data, duration, thread)?;
+                self.refresh(true)
+            }
+        }
+    }
+
+    fn play(&mut self, id: i64) -> Done {
+        if self.player.take().is_some() {
+            return Ok(());
+        }
+        let m = self.visible().into_iter().find(|m| m.id == id).ok_or("Nachricht nicht gefunden.")?;
+        let a = m.attachments.iter().find(|a| a.voice).ok_or("Keine Sprachnachricht.")?.clone();
+        let data = self.client()?.download(m.conversation_id, &a)?;
+        self.player = Some(Player::start(data)?);
+        Ok(())
+    }
+
+    fn open_picture(&mut self, id: i64) -> Done {
+        let m = self.visible().into_iter().find(|m| m.id == id).ok_or("Nachricht nicht gefunden.")?;
+        let a = m.attachments.iter().find(|a| a.mime.starts_with("image/")).ok_or("Kein Bild.")?.clone();
+        let data = self.client()?.download(m.conversation_id, &a)?;
+        save_file(&a.name, &data)
+    }
+
     // ------------------------------------------------------------ Anmeldung
 
-    fn after_login(&mut self) -> Done {
+    /// Verlangt der Server zuerst eine Einrichtung (neues Passwort, 2FA), die Seite dazu zeigen.
+    fn gate(&mut self, result: Result<(), String>) -> Done {
+        match result {
+            Ok(()) => self.after_login(),
+            Err(e) => match e.strip_prefix(GATE) {
+                Some(path) => {
+                    self.history.clear();
+                    self.page = None;
+                    self.open_server(path)
+                }
+                None => Err(e),
+            },
+        }
+    }
+
+    pub fn after_login(&mut self) -> Done {
+        self.history.clear();
+        self.page = None;
+        ui(&self.win, |w| w.set_page_open(false));
         let c = self.client()?;
         let session = c.session();
         let _ = vault::save("session", session.as_bytes());
@@ -690,6 +1145,9 @@ impl Worker {
 
     fn enter_main(&mut self, locked: bool) -> Done {
         self.signed_in = true;
+        if let Ok(v) = self.client()?.api("GET", "api/bootstrap", None) {
+            self.apply_settings(&v["me"]["settings"]);
+        }
         ui(&self.win, move |w| {
             w.set_locked(locked);
             w.set_screen("main".into());
@@ -698,7 +1156,7 @@ impl Worker {
         self.refresh(false)
     }
 
-    fn logout(&mut self) -> Done {
+    pub fn logout(&mut self) -> Done {
         if let Some(mut c) = self.client.take() {
             c.logout();
         }
@@ -710,6 +1168,11 @@ impl Worker {
         self.unread.clear();
         self.reset_chat();
         self.close();
+        self.close_page();
+        self.pictures.clear();
+        self.previews.clear();
+        self.draft.clear();
+        self.draft_saved.clear();
         ui(&self.win, |w| {
             w.set_current(0);
             w.set_messages(ModelRc::default());
@@ -733,14 +1196,14 @@ impl Worker {
             None => self.client()?.send(cid, &text, reply, thread)?,
         }
         // Erst nach Erfolg leeren, damit bei einem Fehler nichts verloren geht.
-        ui(&self.win, move |w| {
-            if w.get_draft() == text.as_str() {
-                w.set_draft("".into());
-            }
-        });
-        self.edit = None;
+        let was_edit = self.edit.take().is_some();
         self.reply = None;
         self.set_context();
+        self.set_draft(String::new());
+        if !was_edit {
+            self.draft_saved = text;
+            self.save_draft();
+        }
         self.refresh(true)
     }
 
@@ -750,97 +1213,123 @@ impl Worker {
                 let (Some(server), Some(session)) = (vylaris_common::load_server(), vault::load("session")) else { return Ok(()) };
                 let mut c = Self::new_client(&server)?;
                 // Abgelaufene Sitzung: einfach beim Anmeldefenster bleiben.
-                if c.resume(&String::from_utf8_lossy(&session)).is_ok() {
+                let resumed = c.resume(&String::from_utf8_lossy(&session));
+                if resumed.is_ok() || resumed.as_ref().is_err_and(|e| e.starts_with(GATE)) {
                     self.client = Some(c);
-                    self.after_login()?;
+                    self.gate(resumed)?;
                 }
                 Ok(())
             }
             Cmd::Login(server, email, password) => {
                 let mut c = Self::new_client(&server)?;
-                let step = c.login(email.trim(), &password)?;
+                let step = c.login(email.trim(), &password);
                 let _ = vylaris_common::save_server(&c.base);
                 self.client = Some(c);
                 match step {
-                    Login::Ok => self.after_login(),
-                    Login::NeedsCode => {
+                    Ok(Login::Ok) => self.after_login(),
+                    Ok(Login::NeedsCode) => {
                         ui(&self.win, |w| w.set_screen("code".into()));
                         Ok(())
                     }
+                    Err(e) => self.gate(Err(e)),
                 }
             }
             Cmd::TwoFactor(code) => {
-                self.client()?.two_factor(&code)?;
-                self.after_login()
+                let result = self.client()?.two_factor(&code);
+                self.gate(result)
             }
+            Cmd::BrowserLogin(server) => {
+                let mut c = Self::new_client(&server)?;
+                self.cancel_browser.store(false, Ordering::Relaxed);
+                ui(&self.win, |w| w.set_waiting_browser(true));
+                let answer = media::browser_login(&c.base, &self.cancel_browser);
+                ui(&self.win, |w| w.set_waiting_browser(false));
+                let (code, verifier) = answer?;
+                let result = c.app_login(&code, &verifier);
+                let _ = vylaris_common::save_server(&c.base);
+                self.client = Some(c);
+                self.gate(result)
+            }
+            Cmd::Public(server, path) => self.public_page(&server, path),
             Cmd::Unlock(phrase) => {
                 let der = self.client()?.unlock(&phrase)?;
                 let _ = vault::save("device.key", &der);
                 self.enter_main(false)
             }
             Cmd::SkipUnlock => self.enter_main(true),
-            Cmd::Open(id) => {
-                self.reset_chat();
-                self.open = id;
-                self.refresh(true)
-            }
+            Cmd::Open(id) => self.enter_chat(id),
             Cmd::Send(text) => self.send(text),
             Cmd::Attach => {
                 let (cid, thread) = (self.open, self.thread);
                 let Some(path) = rfd::FileDialog::new().pick_file() else { return Ok(()) };
-                let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
-                if size > 200 * 1024 * 1024 {
-                    return Err("Die Datei ist zu gross.".into());
-                }
-                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "Datei".into());
-                let data = std::fs::read(&path).map_err(|e| format!("Die Datei ist nicht lesbar ({e})."))?;
+                let (name, data) = pages::read_file(&path.to_string_lossy(), 200)?;
                 self.client()?.send_file(cid, &name, &data, "", thread)?;
                 self.refresh(true)
             }
-            Cmd::Older => {
-                let first = self.visible().first().map(|m| m.id);
-                let cid = self.open;
-                let (mut list, has_older) = self.client()?.messages(cid, first)?;
-                list.append(&mut self.older);
-                // Bisher neueste Seite mitbehalten, damit beim Nachladen keine Lücke entsteht.
-                for m in &self.latest {
-                    if !list.iter().any(|x| x.id == m.id) {
-                        list.push(m.clone());
-                    }
-                }
-                list.sort_by_key(|m| m.id);
-                self.older = list;
-                self.has_older = has_older;
-                self.show();
-                Ok(())
-            }
+            Cmd::Older => self.load_older(),
             Cmd::Select(id) => {
-                self.selected = if self.selected == id { 0 } else { id };
+                if self.selecting {
+                    match self.marked.iter().position(|m| *m == id) {
+                        Some(i) => {
+                            self.marked.remove(i);
+                        }
+                        None => self.marked.push(id),
+                    }
+                } else {
+                    self.selected = if self.selected == id { 0 } else { id };
+                }
                 self.show();
                 Ok(())
             }
+            Cmd::Selection(what) => self.selection(what),
             Cmd::Action(id) => self.message_action(&id),
             Cmd::Menu => self.menu(),
             Cmd::ChatMenu => self.chat_menu(),
             Cmd::Item(id) => self.item(&id),
-            Cmd::Submit(fields) => self.submit(fields),
+            Cmd::Notifications => {
+                self.history.clear();
+                self.page = None;
+                self.native("notifications")
+            }
+            Cmd::BlockChanged(i, value) => self.block_changed(i, value),
+            Cmd::BlockPressed(i) => self.block_pressed(i),
+            Cmd::PageBack => self.page_back(),
+            Cmd::PageQuit => self.page_quit(),
+            Cmd::Draft(text) => self.typed(text),
+            Cmd::Suggestion(name) => {
+                let start = self.draft.rfind('@').unwrap_or(self.draft.len());
+                let text = format!("{}@{name} ", &self.draft[..start]);
+                self.draft_changed = Some(Instant::now());
+                self.set_draft(text);
+                Ok(())
+            }
+            Cmd::Record => self.record(),
+            Cmd::Play(id) => self.play(id),
+            Cmd::OpenPicture(id) => self.open_picture(id),
             Cmd::CancelContext => {
                 if self.edit.is_some() {
-                    ui(&self.win, |w| w.set_draft("".into()));
-                }
-                if self.edit.is_some() || self.reply.is_some() {
                     self.edit = None;
+                    self.set_context();
+                    return self.load_draft();
+                }
+                if self.reply.is_some() {
                     self.reply = None;
                     self.set_context();
                     Ok(())
                 } else {
+                    self.save_draft();
                     self.thread = None;
                     self.selected = 0;
                     self.set_context();
-                    self.refresh(false)
+                    self.refresh(false)?;
+                    self.load_draft()
                 }
             }
             Cmd::Logout => self.logout(),
         }
     }
+}
+
+fn copy(text: &str) -> Done {
+    arboard::Clipboard::new().and_then(|mut c| c.set_text(text.to_string())).map_err(|e| format!("Kopieren fehlgeschlagen ({e})."))
 }

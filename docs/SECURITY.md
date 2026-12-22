@@ -81,3 +81,7 @@ Ab Version 2.5.0 kann die Administration die Verschlüsselung einschalten (stand
 * Export der eigenen Daten erfordert das Passwort und ist auf 5 Exporte pro Stunde begrenzt; temporäre Exportdateien liegen in `storage/tmp` (nicht öffentlich) und werden nach spätestens einer Stunde bereinigt.
 * Administrative Exporte enthalten keine Nachrichteninhalte und werden im Protokoll vermerkt (`privacy.admin_export`).
 * Einschränkung, Löschung und Bearbeitung von Anfragen werden protokolliert.
+
+## Desktop-App: Anmeldung über den Browser
+
+Die App öffnet `/app-login` im Browser und empfängt auf `127.0.0.1` einen einmaligen Code (RFC 8252). Der Code gilt 120 Sekunden, ist an eine PKCE-Prüfsumme gebunden und wird erst nach ausdrücklicher Bestätigung der angemeldeten Person ausgestellt. Das Einlösen ist auf 20 Versuche in 5 Minuten begrenzt und verlangt einen Anfragekopf, den fremde Webformulare nicht setzen können.
