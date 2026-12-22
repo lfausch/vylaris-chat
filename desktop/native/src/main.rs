@@ -187,6 +187,10 @@ impl Worker {
 fn main() -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
     app.set_version(env!("CARGO_PKG_VERSION").into());
+    // Ohne passende Systemschrift bricht der Software-Renderer beim Start ab.
+    if std::path::Path::new(r"C:\Windows\Fonts\segoeui.ttf").exists() {
+        app.set_ui_font("Segoe UI".into());
+    }
     app.set_server(vylaris_common::load_server().unwrap_or_default().into());
 
     let (tx, rx) = channel::<Cmd>();

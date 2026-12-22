@@ -1,5 +1,6 @@
 import { LineEdit, ScrollView, AboutSlint } from "std-widgets.slint";
 import "../../assets/boxicons.ttf";
+import "../../assets/DejaVuSans.ttf";
 
 export struct Conv { id: int, name: string, preview: string, unread: int, initial: string }
 export struct Msg { sender: string, text: string, time: string, own: bool, system: bool, encrypted: bool }
@@ -49,6 +50,9 @@ component Card inherits Rectangle {
 
 export component AppWindow inherits Window {
     title: "VylarisChat";
+    // Mitgelieferte Schrift als Rückfall; unter Windows wird Segoe UI gesetzt (main.rs).
+    in property <string> ui-font: "DejaVu Sans";
+    default-font-family: root.ui-font;
     icon: @image-url("../../../public/assets/icons/icon-192.png");
     preferred-width: 1100px;
     preferred-height: 720px;
