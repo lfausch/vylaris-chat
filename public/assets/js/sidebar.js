@@ -9,6 +9,7 @@ import { h, icon, clear, userAvatar, convAvatar, longPress, listTime, url, debou
 import { mutedSuffix, savedDialog } from './comfort.js';
 import { toast, menu, skeletonList } from './ui.js';
 import { convMenu } from './chat.js';
+import { adminDialog } from './admin-popup.js';
 import { notificationsPanel, settingsDialog, profileDialog, newChatDialog, shortcutsDialog } from './dialogs.js';
 import { e2ee } from './e2ee.js';
 
@@ -139,7 +140,7 @@ function profileMenu(anchor) {
     { label: 'Meine Daten', icon: 'data', onClick: () => settingsDialog('mydata') },
     { label: 'Datenschutzerklärung', icon: 'file', onClick: () => { window.open(url('privacy'), '_blank', 'noopener'); } },
     { label: 'Tastenkürzel', icon: 'command', onClick: () => shortcutsDialog() },
-    store.me.role === 'admin' ? { label: 'Administration', icon: 'shield', onClick: () => { location.href = url('admin'); } } : null,
+    store.me.role === 'admin' ? { label: 'Administration', icon: 'shield', onClick: () => adminDialog() } : null,
     { divider: true },
     { label: 'Abmelden', icon: 'log-out', danger: true, onClick: logout },
   ], { align: 'left' });

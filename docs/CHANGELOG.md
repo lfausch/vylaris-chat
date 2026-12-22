@@ -2,6 +2,7 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Administration und Einstellungen öffnen sich als Pop-up über dem Messenger (Web und Desktop).
 - Einstellungen und Verwaltung neu gestaltet (Web und Desktop): Schalter statt Kontrollkästchen, Symbole, Karten und eine übersichtliche Einstellungsliste.
 - Neu: native Desktop-App für Windows (mit Installer) und Linux mit Ende-zu-Ende-Verschlüsselung, Dateien, Threads, Umfragen, Terminen und Benachrichtigungen (`desktop/`).
 - Neu: Die Desktop-App aktualisiert sich selbst aus den GitHub-Releases, wahlweise über den Kanal Stable oder Beta.

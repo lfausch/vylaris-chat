@@ -53,6 +53,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($v('assets/css/app.css')) ?>">
   <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
+  <script src="<?= e(url('assets/js/adminframe.js')) ?>?v=<?= e($v('assets/js/adminframe.js')) ?>"></script>
   <script src="<?= e(url('assets/js/adminnav.js')) ?>" defer></script>
   <script src="<?= e(url('assets/js/adminsearch.js')) ?>" defer></script>
 </head>
@@ -95,7 +96,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
         <?php endforeach; ?>
       </nav>
       </details>
-      <div class="hidden border-t border-slate-200 p-3 lg:mt-6 lg:block dark:border-neutral-800">
+      <div data-popup="hide" class="hidden border-t border-slate-200 p-3 lg:mt-6 lg:block dark:border-neutral-800">
         <a href="<?= e(url('')) ?>" class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 dark:text-neutral-300 dark:hover:bg-neutral-800"><i class="bx bx-left-arrow-alt text-xl" aria-hidden="true"></i>Zurück zum Messenger</a>
       </div>
       <div class="lg:mt-auto"><?= \App\Services\Watermark::html() ?></div>
@@ -104,7 +105,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
       <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <h1 class="text-2xl font-semibold tracking-tight"><?= e($title ?? '') ?></h1>
         <?php if ($wizFor): ?><a href="<?= e(url('admin/wizard/' . $wizFor)) ?>" class="btn btn-secondary btn-sm ml-auto"><i class="bx bx-rocket text-base" aria-hidden="true"></i>Mit Assistent</a><?php endif; ?>
-        <a href="<?= e(url('')) ?>" class="btn btn-secondary btn-sm lg:hidden" data-app="skip"><i class="bx bx-left-arrow-alt text-base" aria-hidden="true"></i>Messenger</a>
+        <a href="<?= e(url('')) ?>" class="btn btn-secondary btn-sm lg:hidden" data-app="skip" data-popup="hide"><i class="bx bx-left-arrow-alt text-base" aria-hidden="true"></i>Messenger</a>
       </div>
       <?php $clPending = isset($admin['id']) && ($section ?? '') !== 'changelog' ? \App\Services\Changelog::pending((int) $admin['id']) : []; ?>
       <?php if ($clPending): ?>

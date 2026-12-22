@@ -36,16 +36,17 @@ const focusable = 'a[href],button:not([disabled]),textarea:not([disabled]),input
 const stack = [];
 
 /**
- * modal({ title, body, footer, size: 'sm'|'md'|'lg', onClose })
+ * modal({ title, body, footer, size: 'sm'|'md'|'lg'|'xl'|'full', flush, onClose })
  * Gibt { el, body, close } zurück. Esc schliesst, Fokus bleibt im Dialog und kehrt danach zurück.
  */
-export function modal({ title, body, footer, size = 'md', onClose, label }) {
+export function modal({ title, body, footer, size = 'md', flush = false, onClose, label }) {
   const opener = document.activeElement;
-  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl' };
+  const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-7xl' };
+  const height = size === 'full' ? 'h-[100dvh] sm:h-[92vh]' : 'max-h-[92vh]';
   const titleId = `dlg-${Math.random().toString(36).slice(2, 8)}`;
-  const bodyEl = h('div', { class: 'scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4' }, body);
+  const bodyEl = h('div', { class: flush ? 'min-h-0 flex-1' : 'scroll-thin min-h-0 flex-1 overflow-y-auto px-5 py-4' }, body);
   const panel = h('div', {
-    class: `flex max-h-[92vh] w-full ${widths[size] || widths.md} animate-pop-in flex-col overflow-hidden rounded-t-3xl bg-white shadow-pop sm:rounded-2xl dark:bg-neutral-900`,
+    class: `flex ${height} w-full ${widths[size] || widths.md} animate-pop-in flex-col overflow-hidden rounded-t-3xl bg-white shadow-pop sm:rounded-2xl dark:bg-neutral-900`,
     role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': titleId, tabindex: '-1',
   },
   h('div', { class: 'flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-3.5 dark:border-neutral-800' },

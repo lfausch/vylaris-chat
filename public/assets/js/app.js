@@ -15,6 +15,7 @@ import { initViewport } from './viewport.js';
 import { acceptCall } from './meets.js';
 import { registerServiceWorker, syncPush, clearBadge } from './push.js';
 import { newChatDialog, shortcutsDialog, settingsDialog, applyDensity, loadDensity, applyAccent } from './dialogs.js';
+import { adminDialog } from './admin-popup.js';
 import { savedDialog } from './comfort.js';
 import { markRead } from './chat.js';
 import { e2ee } from './e2ee.js';
@@ -95,7 +96,7 @@ function commandPalette() {
     { label: 'Darstellung und Akzentfarbe', icon: 'palette', run: () => settingsDialog('appearance') },
     { label: 'Mein Profil und Status', icon: 'user', run: () => settingsDialog('profile'), keywords: 'statusmeldung' },
     { label: 'Tastenkürzel', icon: 'command', hint: '?', run: () => shortcutsDialog() },
-    ...(store.me.role === 'admin' ? [{ label: 'Administration', icon: 'shield', run: () => { location.href = `${state.base}/admin`; } }] : []),
+    ...(store.me.role === 'admin' ? [{ label: 'Administration', icon: 'shield', run: () => adminDialog() }] : []),
     { label: 'Abmelden', icon: 'log-out', run: logout },
   ];
   openPalette({ actions, openConversation: (id) => store.emit('open-conversation', { id }), openDirect, searchMessages: searchFor });

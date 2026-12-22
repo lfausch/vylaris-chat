@@ -76,6 +76,8 @@ label.set-row > :not(input):not(.set-ico) { flex: 1 1 0; min-width: 0; }
 .sec-head { display: flex; align-items: center; gap: 12px; }
 .label-ico { margin-right: 6px; font-size: 1.05rem; vertical-align: -2px; color: rgb(var(--accent)); }
 
+html.in-popup [data-popup="hide"] { display: none !important; }
+
 @layer components {
   .btn { @apply inline-flex items-center justify-center gap-2 rounded-[10px] px-4 py-2 text-sm font-medium transition duration-150 disabled:cursor-not-allowed disabled:opacity-50; }
   .btn-primary { @apply bg-accent text-white shadow-sm hover:brightness-110; }
