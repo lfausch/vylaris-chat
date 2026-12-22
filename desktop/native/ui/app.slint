@@ -1,0 +1,245 @@
+import { LineEdit, ScrollView, AboutSlint } from "std-widgets.slint";
+import "../../assets/boxicons.ttf";
+
+export struct Conv { id: int, name: string, preview: string, unread: int, initial: string }
+export struct Msg { sender: string, text: string, time: string, own: bool, system: bool, encrypted: bool }
+
+global C {
+    out property <color> accent: #2f6fed;
+    out property <color> ink: #121826;
+    out property <color> muted: #667085;
+    out property <color> bg: #f6f7fa;
+    out property <color> line: #e2e6ed;
+    out property <color> danger: #d92d20;
+}
+
+component Icon inherits Text {
+    font-family: "boxicons";
+    font-size: 20px;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+// Eigener Knopf: Hover ja, keine Klick-Animation.
+component Btn inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: true;
+    in property <bool> enabled: true;
+    callback clicked;
+    min-height: 38px;
+    min-width: label.preferred-width + 32px;
+    border-radius: 10px;
+    border-width: root.primary ? 0px : 1px;
+    border-color: C.line;
+    opacity: root.enabled ? 1 : 0.5;
+    background: root.primary ? (ta.has-hover ? C.accent.brighter(10%) : C.accent) : (ta.has-hover ? C.bg : white);
+    label := Text { text: root.text; color: root.primary ? white : C.ink; vertical-alignment: center; horizontal-alignment: center; }
+    ta := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+component Card inherits Rectangle {
+    width: 380px;
+    height: inner.preferred-height;
+    background: white;
+    border-radius: 16px;
+    drop-shadow-blur: 32px;
+    drop-shadow-color: #10182830;
+    inner := VerticalLayout { padding: 28px; spacing: 10px; @children }
+}
+
+export component AppWindow inherits Window {
+    title: "VylarisChat";
+    icon: @image-url("../../../public/assets/icons/icon-192.png");
+    preferred-width: 1100px;
+    preferred-height: 720px;
+    min-width: 720px;
+    min-height: 480px;
+    background: C.bg;
+
+    in property <string> screen: "login";
+    in property <string> error;
+    in property <bool> busy;
+    in property <[Conv]> conversations;
+    in property <[Msg]> messages;
+    in property <int> current: 0;
+    in property <string> current-name;
+    in property <bool> locked;
+    in property <string> version;
+    in-out property <string> server;
+    in-out property <string> draft;
+    property <bool> about;
+    property <string> email;
+    property <string> password;
+    property <string> code;
+    property <string> phrase;
+
+    callback login(string, string, string);
+    callback two-factor(string);
+    callback unlock(string);
+    callback skip-unlock();
+    callback open-unlock();
+    callback open-conversation(int, string);
+    callback send(string);
+    callback logout();
+
+    if screen != "main": Rectangle {
+        if screen == "login": Card {
+            Text { text: "VylarisChat"; font-size: 24px; color: C.ink; }
+            Text { text: "Melde dich bei deinem Server an."; color: C.muted; }
+            LineEdit { placeholder-text: "Serveradresse, z. B. chat.meinefirma.ch"; text <=> root.server; }
+            LineEdit { placeholder-text: "E-Mail"; text <=> root.email; }
+            LineEdit { placeholder-text: "Passwort"; input-type: InputType.password; text <=> root.password; accepted => { root.login(root.server, root.email, root.password); } }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
+            Btn { text: root.busy ? "Bitte warten" : "Anmelden"; enabled: !root.busy; clicked => { root.login(root.server, root.email, root.password); } }
+        }
+        if screen == "code": Card {
+            Text { text: "Bestätigungscode"; font-size: 22px; color: C.ink; }
+            Text { text: "Code aus deiner Authenticator-App oder ein Wiederherstellungscode."; color: C.muted; wrap: word-wrap; }
+            LineEdit { placeholder-text: "Code"; text <=> root.code; accepted => { root.two-factor(root.code); } }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
+            Btn { text: "Bestätigen"; enabled: !root.busy; clicked => { root.two-factor(root.code); } }
+        }
+        if screen == "unlock": Card {
+            Text { text: "Verschlüsselung entsperren"; font-size: 22px; color: C.ink; }
+            Text { text: "Gib deine Passphrase ein, um verschlüsselte Nachrichten zu lesen und zu schreiben."; color: C.muted; wrap: word-wrap; }
+            LineEdit { placeholder-text: "Passphrase"; input-type: InputType.password; text <=> root.phrase; accepted => { root.unlock(root.phrase); root.phrase = ""; } }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
+            Btn { text: root.busy ? "Wird entsperrt" : "Entsperren"; enabled: !root.busy; clicked => { root.unlock(root.phrase); root.phrase = ""; } }
+            Btn { text: "Später"; primary: false; enabled: !root.busy; clicked => { root.skip-unlock(); } }
+        }
+    }
+
+    if screen == "main": HorizontalLayout {
+        Rectangle {
+            width: 300px;
+            background: white;
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 6px;
+                    Text { text: "Chats"; font-size: 20px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; }
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 8px;
+                        background: about-ta.has-hover ? C.bg : transparent;
+                        Icon { text: "\u{eb21}"; color: C.muted; }
+                        about-ta := TouchArea { mouse-cursor: pointer; clicked => { root.about = true; } }
+                    }
+                    Rectangle {
+                        width: 34px; height: 34px; border-radius: 8px;
+                        background: out-ta.has-hover ? C.bg : transparent;
+                        Icon { text: "\u{eb4f}"; color: C.muted; }
+                        out-ta := TouchArea { mouse-cursor: pointer; clicked => { root.logout(); } }
+                    }
+                }
+                ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 8px;
+                        spacing: 2px;
+                        for c in root.conversations: Rectangle {
+                            height: 60px;
+                            border-radius: 10px;
+                            background: c.id == root.current ? #2f6fed1f : row.has-hover ? C.bg : transparent;
+                            row := TouchArea { mouse-cursor: pointer; clicked => { root.open-conversation(c.id, c.name); } }
+                            HorizontalLayout {
+                                padding: 10px;
+                                spacing: 10px;
+                                Rectangle {
+                                    width: 40px; height: 40px; border-radius: 20px; background: C.accent;
+                                    Text { text: c.initial; color: white; horizontal-alignment: center; vertical-alignment: center; }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text { text: c.name; color: C.ink; overflow: elide; }
+                                    Text { text: c.preview; color: C.muted; font-size: 12px; overflow: elide; }
+                                }
+                                if c.unread > 0: VerticalLayout {
+                                    alignment: center;
+                                    Rectangle {
+                                        width: 22px; height: 22px; border-radius: 11px; background: C.accent;
+                                        Text { text: c.unread; color: white; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Rectangle { width: 1px; background: C.line; }
+        VerticalLayout {
+            Rectangle {
+                height: 62px;
+                background: white;
+                HorizontalLayout {
+                    padding: 14px;
+                    spacing: 10px;
+                    Text { text: root.current == 0 ? "Wähle links einen Chat" : root.current-name; font-size: 17px; color: C.ink; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    if root.locked: Btn { text: "Entsperren"; primary: false; clicked => { root.open-unlock(); } }
+                }
+            }
+            scroll := ScrollView {
+                vertical-stretch: 1;
+                changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
+                VerticalLayout {
+                    alignment: start;
+                    padding: 16px;
+                    spacing: 8px;
+                    for m in root.messages: HorizontalLayout {
+                        alignment: m.system ? center : m.own ? end : start;
+                        if m.system: Text { text: m.text; color: C.muted; font-size: 12px; }
+                        if !m.system: Rectangle {
+                            width: min(560px, max(180px, probe.preferred-width + 28px), scroll.visible-width - 80px);
+                            height: bubble.preferred-height;
+                            border-radius: 14px;
+                            background: m.own ? #dbe7fd : white;
+                            probe := Text { text: m.text; visible: false; }
+                            bubble := VerticalLayout {
+                                padding: 10px;
+                                padding-left: 14px;
+                                padding-right: 14px;
+                                spacing: 3px;
+                                if !m.own: Text { text: m.sender; color: C.accent; font-size: 12px; }
+                                Text { text: m.text; color: C.ink; wrap: word-wrap; }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: 4px;
+                                    if m.encrypted: Icon { text: "\u{eb4a}"; font-size: 12px; color: C.muted; }
+                                    Text { text: m.time; color: C.muted; font-size: 11px; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; horizontal-alignment: center; }
+            Rectangle {
+                height: 64px;
+                background: white;
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 10px;
+                    LineEdit {
+                        placeholder-text: "Nachricht schreiben";
+                        enabled: root.current != 0;
+                        text <=> root.draft;
+                        accepted => { root.send(root.draft); }
+                    }
+                    Btn { text: "Senden"; enabled: root.current != 0 && !root.busy; clicked => { root.send(root.draft); } }
+                }
+            }
+        }
+    }
+
+    if about: Rectangle {
+        background: #10182866;
+        TouchArea { clicked => { root.about = false; } }
+        Card {
+            Text { text: "VylarisChat " + root.version; font-size: 20px; color: C.ink; }
+            Text { text: "Native Vorschau. powered by VylarisChat"; color: C.muted; wrap: word-wrap; }
+            AboutSlint { }
+            Btn { text: "Schliessen"; clicked => { root.about = false; } }
+        }
+    }
+}
