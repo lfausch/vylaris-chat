@@ -21,6 +21,10 @@ pub struct Open {
     pub page: Page,
     /// Schaltfläche, die noch bestätigt werden muss.
     confirm: Option<usize>,
+    /// Ungespeicherte Eingaben in einem Formular der Seite.
+    pub dirty: bool,
+    /// Verwerfen wurde angekündigt; der nächste Klick verlässt die Seite.
+    discard: bool,
 }
 
 fn s(v: &Value) -> String {
@@ -218,7 +222,7 @@ impl Worker {
         let title = page.title.split(" · ").next().unwrap_or("").to_string();
         let rows: Vec<Row> = page.blocks.iter().map(row).collect();
         let back = !self.history.is_empty();
-        self.page = Some(Open { source, page, confirm: None });
+        self.page = Some(Open { source, page, confirm: None, dirty: false, discard: false });
         ui(&self.win, move |w| {
             w.set_blocks(view::model(cards(rows.into_iter().map(block).collect())));
             w.set_page_title(title.into());
@@ -255,14 +259,31 @@ impl Worker {
         });
     }
 
+    /// Vor dem Verlassen einer Seite mit ungespeicherten Eingaben einmal nachfragen.
+    fn keep_for_unsaved(&mut self) -> bool {
+        let Some(open) = self.page.as_mut() else { return false };
+        if !open.dirty || open.discard {
+            return false;
+        }
+        open.discard = true;
+        let _ = self.note("Nicht gespeicherte Änderungen. Nochmals klicken, um sie zu verwerfen.");
+        true
+    }
+
     /// «Schliessen»: den ganzen Verlauf verlassen.
     pub fn page_quit(&mut self) -> Done {
+        if self.keep_for_unsaved() {
+            return Ok(());
+        }
         self.history.clear();
         self.page_back()
     }
 
     /// «Zurück».
     pub fn page_back(&mut self) -> Done {
+        if self.keep_for_unsaved() {
+            return Ok(());
+        }
         match self.history.pop() {
             Some(source) => {
                 self.page = None;
@@ -302,6 +323,10 @@ impl Worker {
     pub fn block_changed(&mut self, index: usize, value: String) -> Done {
         let Some(open) = self.page.as_mut() else { return Ok(()) };
         open.confirm = None;
+        open.discard = false;
+        // Nur abzuschickende Formulare zählen; Auswahlen für Sammelaktionen nicht.
+        let edits = open.page.blocks.get(index).is_some_and(|b| b.form.is_some_and(|f| open.page.forms[f].post && !open.page.forms[f].nodirty) && !b.name.ends_with("[]") && b.name != "confirm");
+        open.dirty |= edits;
         let blocks = &mut open.page.blocks;
         let Some(kind) = blocks.get(index).map(|b| b.kind) else { return Ok(()) };
         match kind {
@@ -351,6 +376,10 @@ impl Worker {
             return Ok(());
         }
         if b.action == "submit" {
+            if let Some(problem) = open.page.validate(index) {
+                open.confirm = None;
+                return Err(problem);
+            }
             let submission = open.page.submission(index).ok_or("Dieses Formular kann nicht gesendet werden.")?;
             let source = open.source.clone();
             return match self.client()?.submit_page(&submission)? {
@@ -384,7 +413,7 @@ impl Worker {
         }
     }
 
-    fn reload(&mut self) -> Done {
+    pub fn reload(&mut self) -> Done {
         match self.page.as_ref().map(|p| p.source.clone()) {
             Some(source) => self.load(source),
             None => Ok(()),

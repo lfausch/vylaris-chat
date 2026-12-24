@@ -192,6 +192,17 @@ export component AppWindow inherits Window {
     callback end-selection();
     callback notifications();
     in property <int> unread-notifications;
+    in property <string> snack;
+    in property <bool> can-retry;
+    in property <bool> start-open;
+    in property <bool> has-avatar;
+    in property <bool> has-talked;
+    in property <bool> tour-done;
+    in-out property <int> tour: 0;
+    callback undo();
+    callback retry();
+    callback dismiss-snack();
+    callback start-action(string);
     callback block-changed(int, string);
     callback block-pressed(int);
     callback page-close();
@@ -345,8 +356,32 @@ export component AppWindow inherits Window {
                     if root.current != 0: Btn { text: "Optionen"; primary: false; clicked => { root.chat-menu(); } }
                 }
             }
+            if root.current == 0 && root.start-open: VerticalLayout {
+                alignment: center;
+                padding: 16px;
+                HorizontalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 340px;
+                        height: steps.preferred-height;
+                        background: C.panel;
+                        border-radius: 16px;
+                        steps := VerticalLayout {
+                            padding: 16px;
+                            spacing: 6px;
+                            Text { text: "Erste Schritte"; font-size: 16px; font-weight: 700; color: C.ink; }
+                            Text { text: ((root.tour-done ? 1 : 0) + (root.has-avatar ? 1 : 0) + (root.has-talked ? 1 : 0)) + " von 3 erledigt"; font-size: 12px; color: C.muted; }
+                            Btn { text: "Rundgang starten"; glyph: root.tour-done ? "\u{ea46}" : "\u{ea7f}"; primary: false; clicked => { root.tour = 1; } }
+                            Btn { text: "Profilbild hinzufügen"; glyph: root.has-avatar ? "\u{ea46}" : "\u{ec65}"; primary: false; clicked => { root.start-action("profile"); } }
+                            Btn { text: "Erste Unterhaltung starten"; glyph: root.has-talked ? "\u{ea46}" : "\u{eb75}"; primary: false; clicked => { root.start-action("newchat"); } }
+                            LinkText { text: "Ausblenden"; horizontal-alignment: center; clicked => { root.start-action("hide"); } }
+                        }
+                    }
+                }
+            }
             scroll := ScrollView {
-                vertical-stretch: 1;
+                visible: root.current != 0 || !root.start-open;
+                vertical-stretch: root.current == 0 && root.start-open ? 0 : 1;
                 changed content-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
                 changed visible-height => { self.content-y = min(0px, self.visible-height - self.content-height); }
                 VerticalLayout {
@@ -404,7 +439,11 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; horizontal-alignment: center; }
+            if root.error != "": HorizontalLayout {
+                alignment: center; spacing: 10px; padding: 4px;
+                Text { text: root.error; color: C.danger; wrap: word-wrap; vertical-alignment: center; }
+                if root.can-retry: Btn { text: "Erneut versuchen"; primary: false; enabled: !root.busy; clicked => { root.retry(); } }
+            }
             if root.selected != 0: ScrollView {
                 height: 52px;
                 HorizontalLayout {
@@ -486,7 +525,11 @@ export component AppWindow inherits Window {
                         Btn { text: "Schliessen"; primary: false; clicked => { root.page-quit(); } }
                     }
                 }
-                if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; horizontal-alignment: center; }
+                if root.error != "": HorizontalLayout {
+                    alignment: center; spacing: 10px; padding: 4px;
+                    Text { text: root.error; color: C.danger; wrap: word-wrap; vertical-alignment: center; }
+                    if root.can-retry: Btn { text: "Erneut versuchen"; primary: false; enabled: !root.busy; clicked => { root.retry(); } }
+                }
                 if root.page-note != "": Text { text: root.page-note; color: C.accent; wrap: word-wrap; horizontal-alignment: center; }
                 if root.busy: Text { text: "Bitte warten"; color: C.muted; horizontal-alignment: center; }
                 ScrollView {
@@ -559,7 +602,12 @@ export component AppWindow inherits Window {
                                                     Icon { text: b.glyph; font-size: 15px; color: C.accent; width: 18px; }
                                                     Text { text: b.label; color: C.muted; font-size: 12px; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: center; }
                                                 }
-                                                if b.kind == "field": LineEdit { text: b.value; input-type: b.secret ? InputType.password : InputType.text; edited(t) => { root.block-changed(i, t); } }
+                                                if b.kind == "field": HorizontalLayout {
+                                                    property <bool> shown;
+                                                    spacing: 4px;
+                                                    LineEdit { horizontal-stretch: 1; text: b.value; input-type: b.secret && !parent.shown ? InputType.password : InputType.text; edited(t) => { root.block-changed(i, t); } }
+                                                    if b.secret: IconBtn { icon: parent.shown ? "\u{eb0e}" : "\u{ec0c}"; clicked => { parent.shown = !parent.shown; } }
+                                                }
                                                 if b.kind == "area": TextEdit { height: 110px; text: b.value; wrap: word-wrap; edited(t) => { root.block-changed(i, t); } }
                                                 if b.kind == "select": ComboBox { model: b.options; current-index: b.selected; selected => { root.block-changed(i, self.current-index); } }
                                             }
@@ -625,13 +673,91 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            if root.sheet-fields > 0: LineEdit { placeholder-text: root.label1; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field1; accepted => { root.submit(); } }
-            if root.sheet-fields > 1: LineEdit { placeholder-text: root.label2; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field2; accepted => { root.submit(); } }
-            if root.sheet-fields > 2: LineEdit { placeholder-text: root.label3; input-type: root.secret ? InputType.password : InputType.text; text <=> root.field3; accepted => { root.submit(); } }
+            if root.sheet-fields > 0: HorizontalLayout {
+                property <bool> shown;
+                spacing: 4px;
+                LineEdit { horizontal-stretch: 1; placeholder-text: root.label1; input-type: root.secret && !parent.shown ? InputType.password : InputType.text; text <=> root.field1; accepted => { root.submit(); } }
+                if root.secret: IconBtn { icon: parent.shown ? "\u{eb0e}" : "\u{ec0c}"; clicked => { parent.shown = !parent.shown; } }
+            }
+            if root.sheet-fields > 1: HorizontalLayout {
+                property <bool> shown;
+                spacing: 4px;
+                LineEdit { horizontal-stretch: 1; placeholder-text: root.label2; input-type: root.secret && !parent.shown ? InputType.password : InputType.text; text <=> root.field2; accepted => { root.submit(); } }
+                if root.secret: IconBtn { icon: parent.shown ? "\u{eb0e}" : "\u{ec0c}"; clicked => { parent.shown = !parent.shown; } }
+            }
+            if root.sheet-fields > 2: HorizontalLayout {
+                property <bool> shown;
+                spacing: 4px;
+                LineEdit { horizontal-stretch: 1; placeholder-text: root.label3; input-type: root.secret && !parent.shown ? InputType.password : InputType.text; text <=> root.field3; accepted => { root.submit(); } }
+                if root.secret: IconBtn { icon: parent.shown ? "\u{eb0e}" : "\u{ec0c}"; clicked => { parent.shown = !parent.shown; } }
+            }
             if root.error != "": Text { text: root.error; color: C.danger; wrap: word-wrap; }
             if root.sheet-ok != "": Btn { text: root.sheet-ok; enabled: !root.busy; clicked => { root.submit(); } }
             if root.sheet-title == "Über VylarisChat": AboutSlint { }
             Btn { text: "Schliessen"; primary: false; clicked => { root.close-sheet(); } }
+        }
+    }
+
+    if root.snack != "" && root.screen == "main": Rectangle {
+        x: (root.width - self.width) / 2;
+        y: root.height - self.height - 100px;
+        width: snack-row.preferred-width;
+        height: 50px;
+        border-radius: 12px;
+        background: #1f2530;
+        snack-row := HorizontalLayout {
+            padding: 6px;
+            padding-left: 16px;
+            spacing: 12px;
+            Text { text: root.snack; color: white; vertical-alignment: center; }
+            Btn { text: "Rückgängig"; clicked => { root.undo(); } }
+            Btn { text: "OK"; primary: false; clicked => { root.dismiss-snack(); } }
+        }
+    }
+    Timer { interval: 8s; running: root.snack != ""; triggered => { root.dismiss-snack(); } }
+
+    if root.tour > 0 && root.screen == "main": Rectangle {
+        background: #0b101b8c;
+        TouchArea { }
+        keys := FocusScope {
+            init => { self.focus(); }
+            key-pressed(event) => {
+                if (event.text == Key.Escape) { root.start-action("tour-end"); return accept; }
+                if (event.text == Key.Return || event.text == Key.RightArrow) { if (root.tour < 4) { root.tour += 1; } else { root.start-action("tour-end"); } return accept; }
+                if (event.text == Key.LeftArrow && root.tour > 1) { root.tour -= 1; return accept; }
+                return reject;
+            }
+        }
+        // Hervorgehobener Bereich
+        Rectangle {
+            x: root.tour == 1 ? 180px : root.tour == 2 ? 4px : root.tour == 3 ? 301px : root.width - 130px;
+            y: root.tour == 1 ? 8px : root.tour == 2 ? 62px : root.tour == 3 ? root.height - 84px : 8px;
+            width: root.tour == 1 ? 116px : root.tour == 2 ? 292px : root.tour == 3 ? root.width - 301px : 126px;
+            height: root.tour == 1 ? 50px : root.tour == 2 ? root.height - 66px : root.tour == 3 ? 84px : 46px;
+            border-width: 3px;
+            border-color: C.accent;
+            border-radius: 12px;
+        }
+        Rectangle {
+            x: root.tour < 3 ? 316px : root.width - self.width - 16px;
+            y: root.tour == 3 ? root.height - self.height - 100px : 72px;
+            width: 320px;
+            height: tour-text.preferred-height;
+            background: C.panel;
+            border-radius: 16px;
+            tour-text := VerticalLayout {
+                padding: 16px;
+                spacing: 8px;
+                Text { text: "Schritt " + root.tour + " von 4"; font-size: 12px; color: C.muted; }
+                Text { text: root.tour == 1 ? "Mitteilungen und Menü" : root.tour == 2 ? "Deine Chats" : root.tour == 3 ? "Schreiben" : "Chat-Optionen"; font-size: 16px; font-weight: 700; color: C.ink; }
+                Text { text: root.tour == 1 ? "Die Glocke zeigt Benachrichtigungen, das Menü führt zu Suche, Kontakten und Einstellungen." : root.tour == 2 ? "Hier wählst du eine Unterhaltung aus." : root.tour == 3 ? "Nachrichten, Anhänge und Sprachnachrichten sendest du hier." : "Ist ein Chat offen, findest du oben rechts Mitglieder, Dateien und Archiv."; color: C.ink; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    LinkText { text: "Überspringen"; vertical-alignment: center; horizontal-stretch: 1; clicked => { root.start-action("tour-end"); } }
+                    if root.tour > 1: Btn { text: "Zurück"; primary: false; clicked => { root.tour -= 1; keys.focus(); } }
+                    Btn { text: root.tour < 4 ? "Weiter" : "Fertig"; clicked => { if (root.tour < 4) { root.tour += 1; keys.focus(); } else { root.start-action("tour-end"); } } }
+                }
+            }
         }
     }
 }

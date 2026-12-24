@@ -69,6 +69,15 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_action, |id| Cmd::Action(id.into()));
     on!(on_item, |id| Cmd::Item(id.into()));
     on!(on_cancel_context, | | Cmd::CancelContext);
+    on!(on_undo, | | Cmd::Undo);
+    on!(on_retry, | | Cmd::Retry);
+    on!(on_start_action, |a| Cmd::StartAction(a.into()));
+    let w = app.as_weak();
+    app.on_dismiss_snack(move || {
+        if let Some(a) = w.upgrade() {
+            a.set_snack("".into());
+        }
+    });
 
     let w = app.as_weak();
     app.on_close_sheet(move || {

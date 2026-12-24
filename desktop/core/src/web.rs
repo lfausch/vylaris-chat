@@ -34,6 +34,9 @@ pub struct Block {
     pub checked: bool,
     pub secret: bool,
     pub danger: bool,
+    pub required: bool,
+    pub minlength: usize,
+    pub email: bool,
     /// (Wert, Beschriftung)
     pub options: Vec<(String, String)>,
     /// Link: «go:<pfad>»; Schaltfläche: «submit»; eigene Seiten der App verwenden eigene Kennungen.
@@ -48,6 +51,8 @@ pub struct Form {
     pub post: bool,
     pub multipart: bool,
     pub hidden: Vec<(String, String)>,
+    /// Auswahlen ohne eigenen Speicherstand (z. B. Sammelaktionen).
+    pub nodirty: bool,
     id: String,
 }
 
@@ -87,6 +92,41 @@ impl Page {
     }
     pub fn checked(&self, name: &str) -> bool {
         self.blocks.iter().any(|b| b.name == name && b.checked)
+    }
+
+    /// Erste verletzte Eingaberegel im Formular der Schaltfläche (wie die Prüfung im Browser).
+    pub fn validate(&self, button: usize) -> Option<String> {
+        let form = self.blocks.get(button)?.form?;
+        let fields: Vec<&Block> = self.blocks.iter().filter(|b| b.form == Some(form) && !b.name.is_empty()).collect();
+        for b in &fields {
+            let text = b.value.trim();
+            match b.kind {
+                Kind::Field | Kind::Area => {
+                    if b.required && text.is_empty() {
+                        return Some(format!("Bitte «{}» ausfüllen.", b.label));
+                    }
+                    if !text.is_empty() && b.value.chars().count() < b.minlength {
+                        return Some(format!("«{}» braucht mindestens {} Zeichen.", b.label, b.minlength));
+                    }
+                    if b.email && !text.is_empty() && !text.split_once('@').is_some_and(|(a, d)| !a.is_empty() && d.contains('.')) {
+                        return Some(format!("«{}» ist keine gültige E-Mail-Adresse.", b.label));
+                    }
+                }
+                Kind::Check if b.required && !b.checked => return Some(format!("Bitte «{}» bestätigen.", b.label)),
+                Kind::File if b.required && b.value.is_empty() => return Some(format!("Bitte eine Datei für «{}» wählen.", b.label)),
+                _ => {}
+            }
+        }
+        // Wiederholfelder («…_confirm», «…_repeat») müssen mit ihrem Gegenstück übereinstimmen.
+        for b in &fields {
+            let base = ["_confirm", "_confirmation", "_repeat"].iter().find_map(|s| b.name.strip_suffix(s));
+            if let Some(other) = base.and_then(|n| fields.iter().find(|o| o.name == n)) {
+                if b.secret && other.value != b.value {
+                    return Some("Die beiden Passwörter stimmen nicht überein.".into());
+                }
+            }
+        }
+        None
     }
 
     /// Formulardaten beim Klick auf die Schaltfläche `button`: (Ziel, POST, multipart, Felder, Dateien).
@@ -235,6 +275,9 @@ impl Parser {
         let form = self.form_of(e);
         let name = v.attr("name").unwrap_or("").to_string();
         let mut b = Block { name: name.clone(), form, ..Block::default() };
+        b.required = v.attr("required").is_some();
+        b.minlength = v.attr("minlength").and_then(|m| m.parse().ok()).unwrap_or(0);
+        b.email = v.attr("type").is_some_and(|t| t.eq_ignore_ascii_case("email"));
         match v.name() {
             "input" => {
                 let kind = v.attr("type").unwrap_or("text").to_ascii_lowercase();
@@ -384,6 +427,7 @@ impl Parser {
                     multipart: v.attr("enctype").is_some_and(|m| m.starts_with("multipart")),
                     hidden: Vec::new(),
                     id: v.attr("id").unwrap_or("").into(),
+                    nodirty: v.attr("data-nodirty").is_some(),
                 });
                 let outer = self.form.replace(index);
                 self.children(e);
@@ -392,6 +436,9 @@ impl Parser {
             "tr" => {
                 let cells: Vec<String> = e.child_elements().filter(|c| !skipped(*c)).map(text_of).filter(|t| !t.is_empty()).collect();
                 self.page.text(cells.join("  ·  "));
+                for c in e.select(&sel("input[form]")) {
+                    self.control(c);
+                }
                 for c in e.select(&sel("form,a")) {
                     // Links und Formulare in der Zeile bleiben bedienbar.
                     if c.value().name() == "form" || c.ancestors().filter_map(ElementRef::wrap).all(|a| a.value().name() != "form") {
@@ -492,6 +539,30 @@ mod tests {
         assert_eq!(s.fields.iter().map(|f| f.1.as_str()).collect::<Vec<_>>(), ["Alt", "1", "b"]);
         assert!(p.blocks.iter().any(|b| b.label == "Anna"));
         assert_eq!(p.blocks.iter().find(|b| b.name == "name").unwrap().label, "Name");
+    }
+
+    #[test]
+    fn pruefung_und_sammelauswahl() {
+        let p = parse(r#"<main><form id="bulk" method="post" action="/b"><select name="action"><option value="x">X</option></select><button type="submit">Ausführen</button></form>
+            <table><tr><td><input type="checkbox" name="user_ids[]" value="7" form="bulk" aria-label="Bob auswählen"></td><td>Bob</td></tr></table>
+            <form method="post" action="/s"><label for="m">E-Mail</label><input id="m" name="email" type="email" required><label for="p">Passwort</label><input id="p" name="password" type="password" minlength="10"><label for="c">Wiederholen</label><input id="c" name="password_confirm" type="password"><button type="submit">Speichern</button></form></main>"#);
+        let mut p = p;
+        let run = p.blocks.iter().position(|b| b.label == "Ausführen").unwrap();
+        let tick = p.blocks.iter().position(|b| b.name == "user_ids[]").unwrap();
+        p.blocks[tick].checked = true;
+        assert!(p.submission(run).unwrap().fields.contains(&("user_ids[]".to_string(), "7".to_string())));
+        let save = p.blocks.iter().position(|b| b.label == "Speichern").unwrap();
+        let set = |p: &mut Page, n: &str, v: &str| p.blocks.iter_mut().find(|b| b.name == n).unwrap().value = v.into();
+        assert!(p.validate(save).unwrap().contains("ausfüllen"));
+        set(&mut p, "email", "anna");
+        assert!(p.validate(save).unwrap().contains("E-Mail-Adresse"));
+        set(&mut p, "email", "anna@muster.ch");
+        set(&mut p, "password", "kurz");
+        assert!(p.validate(save).unwrap().contains("mindestens 10"));
+        set(&mut p, "password", "lang-genug-123");
+        assert!(p.validate(save).unwrap().contains("stimmen nicht überein"));
+        set(&mut p, "password_confirm", "lang-genug-123");
+        assert_eq!(p.validate(save), None);
     }
 
     #[test]

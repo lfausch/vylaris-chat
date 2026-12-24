@@ -2,6 +2,11 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Barrierefreiheit: Kontraste, Beschriftungen und Überschriften nach automatischer Prüfung (hell und dunkel).
+- Fehlerzustände mit «Erneut versuchen» in Dialogen, Seitenleisten und Desktop-App.
+- Verwaltung: Spaltenwahl und Sammelaktionen für Konten.
+- Geführter Rundgang (Web und Desktop).
+- Desktop: «Rückgängig» beim Archivieren, «Erste Schritte», Passwort anzeigen, Eingabeprüfung, Warnung bei ungespeicherten Änderungen.
 - Bedienkomfort: Rückfrage vor heiklen Aktionen der Verwaltung, Ladezustand mit Schutz vor Doppelklick, Eingabeprüfung am Feld, Passwort anzeigen mit Anforderungsliste und Warnung bei ungespeicherten Änderungen.
 - Tabellen lassen sich sortieren und erscheinen auf dem Handy als Karten; verbesserte Fehlerseiten, Hinweise mit «Rückgängig», «Erneut versuchen» und eine Starthilfe «Erste Schritte».
 - Administration und Einstellungen öffnen sich als Pop-up über dem Messenger (Web und Desktop).

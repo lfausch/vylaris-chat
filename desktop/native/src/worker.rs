@@ -47,6 +47,10 @@ pub enum Cmd {
     Public(String, &'static str),
     Notifications,
     Selection(&'static str),
+    /// Zuletzt archivierten Chat zurückholen.
+    Undo,
+    Retry,
+    StartAction(String),
 }
 
 /// Befehle, bei denen die Oberfläche nicht auf «Bitte warten» schalten soll.
@@ -61,6 +65,8 @@ pub struct Settings {
     pub beta: bool,
     pub auto_update: bool,
     pub notify: bool,
+    pub start_hidden: bool,
+    pub tour_done: bool,
 }
 
 impl Settings {
@@ -69,11 +75,11 @@ impl Settings {
     }
     fn load() -> Self {
         let v: Value = std::fs::read_to_string(Self::file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self { beta: v["beta"] == true, auto_update: v["auto_update"] != false, notify: v["notify"] != false }
+        Self { beta: v["beta"] == true, auto_update: v["auto_update"] != false, notify: v["notify"] != false, start_hidden: v["start_hidden"] == true, tour_done: v["tour_done"] == true }
     }
     pub fn save(self) {
         let _ = std::fs::create_dir_all(vylaris_common::config_dir());
-        let _ = std::fs::write(Self::file(), json!({ "beta": self.beta, "auto_update": self.auto_update, "notify": self.notify }).to_string());
+        let _ = std::fs::write(Self::file(), json!({ "beta": self.beta, "auto_update": self.auto_update, "notify": self.notify, "start_hidden": self.start_hidden, "tour_done": self.tour_done }).to_string());
     }
 }
 
@@ -119,6 +125,9 @@ pub struct Worker {
     pub conversations: Vec<Conversation>,
     unread: HashMap<i64, i64>,
     pub open: i64,
+    has_avatar: bool,
+    /// Zuletzt archivierter Chat (für «Rückgängig»).
+    archived: i64,
     latest: Vec<Message>,
     older: Vec<Message>,
     has_older: bool,
@@ -163,6 +172,8 @@ pub fn spawn(win: Weak<AppWindow>, cancel_browser: Arc<AtomicBool>, rx: Receiver
             conversations: Vec::new(),
             unread: HashMap::new(),
             open: 0,
+            archived: 0,
+            has_avatar: false,
             latest: Vec::new(),
             older: Vec::new(),
             has_older: false,
@@ -211,7 +222,13 @@ impl Worker {
             match rx.recv_timeout(Duration::from_millis(500)) {
                 Ok(cmd) => {
                     let quiet = cmd.quiet();
+                    // Nur reines Laden darf wiederholt werden; Senden und Speichern nie automatisch.
+                    let reload = matches!(cmd, Cmd::Open(_) | Cmd::Older | Cmd::Retry | Cmd::Menu | Cmd::Notifications);
                     let result = self.handle(cmd);
+                    if !quiet {
+                        let retry = reload && result.is_err();
+                        ui(&self.win, move |w| w.set_can_retry(retry));
+                    }
                     if !quiet || result.is_err() {
                         let error = result.err().unwrap_or_default();
                         ui(&self.win, move |w| {
@@ -263,6 +280,26 @@ impl Worker {
 
     // ------------------------------------------------------------- Anzeige
 
+    fn remember(&self, change: impl FnOnce(&mut Settings)) {
+        let mut s = self.settings.lock().unwrap();
+        change(&mut s);
+        s.save();
+    }
+
+    /// «Erste Schritte» aus dem echten Zustand: ausgeblendet oder erledigt heisst weg.
+    fn show_start(&self) {
+        let s = *self.settings.lock().unwrap();
+        let talked = self.conversations.iter().any(|c| !c.preview.is_empty());
+        let avatar = self.has_avatar;
+        let open = !s.start_hidden && !(s.tour_done && avatar && talked);
+        ui(&self.win, move |w| {
+            w.set_has_avatar(avatar);
+            w.set_has_talked(talked);
+            w.set_tour_done(s.tour_done);
+            w.set_start_open(open);
+        });
+    }
+
     fn refresh_list(&mut self) -> Done {
         let list = self.client()?.conversations()?;
         let notify = self.settings.lock().unwrap().notify;
@@ -306,6 +343,7 @@ impl Worker {
             w.set_conversations(view::model(rows));
             w.set_unread_notifications(unread as i32);
         });
+        self.show_start();
         Ok(())
     }
 
@@ -732,7 +770,15 @@ impl Worker {
                 return self.prefs(body);
             }
             "pinchat" => return self.prefs(json!({ "pinned": !current.is_some_and(|c| c.pinned) })),
-            "archive" => return self.prefs(json!({ "archived": !current.is_some_and(|c| c.archived) })),
+            "archive" => {
+                let archive = !current.is_some_and(|c| c.archived);
+                self.prefs(json!({ "archived": archive }))?;
+                if archive {
+                    self.archived = cid;
+                    ui(&self.win, |w| w.set_snack("Chat archiviert.".into()));
+                }
+                return Ok(());
+            }
             "markunread" => {
                 self.client()?.api("POST", &format!("api/conversations/{cid}/unread"), Some(json!({})))?;
                 self.close();
@@ -1160,6 +1206,7 @@ impl Worker {
     fn enter_main(&mut self, locked: bool) -> Done {
         self.signed_in = true;
         if let Ok(v) = self.client()?.api("GET", "api/bootstrap", None) {
+            self.has_avatar = v["me"]["has_avatar"] == true;
             self.apply_settings(&v["me"]["settings"]);
         }
         ui(&self.win, move |w| {
@@ -1223,6 +1270,36 @@ impl Worker {
 
     fn handle(&mut self, cmd: Cmd) -> Done {
         match cmd {
+            Cmd::Undo => {
+                let cid = std::mem::take(&mut self.archived);
+                ui(&self.win, |w| w.set_snack("".into()));
+                if cid != 0 {
+                    self.client()?.api("PATCH", &format!("api/conversations/{cid}/prefs"), Some(json!({ "archived": false })))?;
+                    self.refresh_list()?;
+                }
+                Ok(())
+            }
+            Cmd::Retry => {
+                if self.page.is_some() {
+                    self.reload()
+                } else {
+                    self.refresh(false)
+                }
+            }
+            Cmd::StartAction(action) => {
+                match action.as_str() {
+                    "hide" => self.remember(|s| s.start_hidden = true),
+                    "tour-end" => {
+                        self.remember(|s| s.tour_done = true);
+                        ui(&self.win, |w| w.set_tour(0));
+                    }
+                    "profile" => return self.native("settings"),
+                    "newchat" => return self.native("newchat"),
+                    _ => {}
+                }
+                self.show_start();
+                Ok(())
+            }
             Cmd::Start => {
                 let (Some(server), Some(session)) = (vylaris_common::load_server(), vault::load("session")) else { return Ok(()) };
                 let mut c = Self::new_client(&server)?;
