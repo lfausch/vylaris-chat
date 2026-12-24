@@ -2,6 +2,7 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Desktop: Umfragen als Karte mit Balken und Abstimmen per Klick, Symbole in den Menüs, Avatare in denselben Farben wie im Web.
 - Barrierefreiheit: Kontraste, Beschriftungen und Überschriften nach automatischer Prüfung (hell und dunkel).
 - Fehlerzustände mit «Erneut versuchen» in Dialogen, Seitenleisten und Desktop-App.
 - Verwaltung: Spaltenwahl und Sammelaktionen für Konten.

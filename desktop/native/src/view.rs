@@ -3,7 +3,7 @@ use serde_json::Value;
 use slint::{ModelRc, VecModel};
 use vylaris_core::client::{Conversation, Message};
 
-use crate::{Action, Conv, Item, Msg};
+use crate::{Action, Conv, Item, Msg, PollOption};
 
 /// Reaktionen des Servers, als Wörter dargestellt.
 pub const REACTIONS: [(&str, &str); 6] = [("👍", "Gefällt"), ("👎", "Gefällt nicht"), ("❤️", "Herz"), ("✅", "Erledigt"), ("👀", "Gesehen"), ("🎉", "Gefeiert")];
@@ -17,7 +17,61 @@ pub fn action(id: impl Into<String>, label: impl Into<String>) -> Action {
 }
 
 pub fn item(id: impl Into<String>, label: impl Into<String>, sub: impl Into<String>) -> Item {
-    Item { id: id.into().into(), label: label.into().into(), sub: sub.into().into() }
+    let id: String = id.into();
+    let glyph = menu_glyph(&id);
+    Item { id: id.into(), label: label.into().into(), sub: sub.into().into(), glyph: glyph.into() }
+}
+
+/// Symbol eines Menüeintrags anhand seiner Kennung; Listen ohne feste Aktion bleiben ohne.
+pub fn menu_glyph(id: &str) -> &'static str {
+    let key = match id.split_once(':') {
+        Some(("n", rest)) => return menu_glyph_exact(&format!("n:{}", rest.split(':').next().unwrap_or(""))),
+        Some((verb, _)) => verb,
+        None => id,
+    };
+    menu_glyph_exact(key)
+}
+
+fn menu_glyph_exact(key: &str) -> &'static str {
+    match key {
+        "n:newchat" => "\u{eabf}",
+        "n:search" => "\u{ebf7}",
+        "n:notifications" => "\u{e9d2}",
+        "n:bookmarks" => "\u{e9e7}",
+        "n:reminders" => "\u{e9a1}",
+        "n:archived" => "\u{e9b0}",
+        "n:settings" => "\u{ea6e}",
+        "admin" => "\u{ec08}",
+        "web" => "\u{eb3e}",
+        "logout" => "\u{eb4f}",
+        "n:info" => "\u{eb21}",
+        "n:pins" => "\u{ebbb}",
+        "n:files" => "\u{ead5}",
+        "poll" => "\u{ebc5}",
+        "event" => "\u{ea15}",
+        "meeting" => "\u{ec6e}",
+        "unmute" => "\u{ec74}",
+        "mute" => "\u{ec76}",
+        "markunread" => "\u{eac1}",
+        "pinchat" => "\u{ebbb}",
+        "archive" => "\u{e9b1}",
+        "remind" => "\u{ec46}",
+        _ => "",
+    }
+}
+
+/// Avatarfarben und Streuwert wie in der Webversion (util.js), damit dieselbe Person gleich aussieht.
+pub fn avatar_tint(name: &str) -> (u8, u8, u8) {
+    const COLORS: [(u8, u8, u8); 10] = [(190, 18, 60), (194, 65, 12), (180, 83, 9), (4, 120, 87), (15, 118, 110), (3, 105, 161), (67, 56, 202), (109, 40, 217), (162, 28, 175), (190, 24, 93)];
+    let hash = name.encode_utf16().fold(0u32, |x, c| x.wrapping_mul(31).wrapping_add(u32::from(c)));
+    COLORS[hash as usize % COLORS.len()]
+}
+
+pub fn initials(name: &str) -> String {
+    let parts: Vec<&str> = name.split_whitespace().collect();
+    let first = parts.first().and_then(|p| p.chars().next()).unwrap_or('?');
+    let last = if parts.len() > 1 { parts.last().and_then(|p| p.chars().next()) } else { None };
+    std::iter::once(first).chain(last).flat_map(char::to_uppercase).collect()
 }
 
 pub fn local_time(iso: &str) -> String {
@@ -39,11 +93,13 @@ pub struct ConvData {
     preview: String,
     unread: i32,
     presence: i32,
+    kind: i32,
+    tint: (u8, u8, u8),
 }
 
 impl ConvData {
     pub fn row(self) -> Conv {
-        Conv { id: self.id, initial: self.initial.into(), name: self.name.into(), preview: self.preview.into(), unread: self.unread, presence: self.presence, ..Conv::default() }
+        Conv { id: self.id, initial: self.initial.into(), name: self.name.into(), preview: self.preview.into(), unread: self.unread, presence: self.presence, kind: self.kind, tint: { let (r, g, b) = self.tint; slint::Color::from_rgb_u8(r, g, b) }, ..Conv::default() }
     }
 }
 
@@ -58,6 +114,10 @@ pub struct MsgData {
     quote: String,
     extra: String,
     voice: String,
+    poll: Vec<(i32, String, i32, i32, bool)>,
+    poll_info: String,
+    poll_closed: bool,
+    poll_multiple: bool,
 }
 
 impl MsgData {
@@ -74,6 +134,10 @@ impl MsgData {
             quote: self.quote.into(),
             extra: self.extra.into(),
             voice: self.voice.into(),
+            poll: model(self.poll.into_iter().map(|(id, label, votes, percent, mine)| PollOption { id, label: label.into(), votes, percent, mine }).collect()),
+            poll_info: self.poll_info.into(),
+            poll_closed: self.poll_closed,
+            poll_multiple: self.poll_multiple,
             ..Msg::default()
         }
     }
@@ -84,7 +148,13 @@ pub fn conversations(list: &[Conversation]) -> Vec<ConvData> {
         .filter(|c| !c.archived)
         .map(|c| ConvData {
             id: c.id as i32,
-            initial: c.name.chars().next().map(|x| x.to_uppercase().to_string()).unwrap_or_default(),
+            initial: initials(&c.name),
+            kind: match c.kind.as_str() {
+                "group" => 1,
+                "notes" => 2,
+                _ => 0,
+            },
+            tint: avatar_tint(&c.name),
             name: c.name.clone(),
             preview: c.preview.clone(),
             unread: c.unread as i32,
@@ -112,13 +182,6 @@ fn text(v: &Value) -> &str {
 fn extra(m: &Message) -> String {
     let d = &m.data;
     let mut lines: Vec<String> = m.attachments.iter().filter(|a| !a.voice).map(|a| format!("Datei: {}", a.name)).collect();
-    let poll = &d["poll"];
-    if poll.is_object() {
-        lines.push(format!("Umfrage{}", if poll["closed"] == true { " (beendet)" } else { "" }));
-        for o in poll["options"].as_array().into_iter().flatten() {
-            lines.push(format!("{} {}: {}", if o["mine"] == true { "[x]" } else { "[ ]" }, text(&o["label"]), o["votes"]));
-        }
-    }
     let ev = &d["event"];
     if ev.is_object() {
         let when = if ev["all_day"] == true { text(&ev["start_date"]).to_string() } else { local_time(text(&ev["starts_at"])) };
@@ -149,6 +212,21 @@ fn extra(m: &Message) -> String {
     lines.join("\n")
 }
 
+/// Antworten einer Umfrage mit Anteil an allen Abstimmenden.
+fn poll_options(poll: &Value) -> Vec<(i32, String, i32, i32, bool)> {
+    let total = poll["total_voters"].as_i64().unwrap_or(0);
+    poll["options"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|o| {
+            let votes = o["votes"].as_i64().unwrap_or(0);
+            let percent = if total > 0 { (votes * 100 + total / 2) / total } else { 0 };
+            (o["id"].as_i64().unwrap_or(0) as i32, text(&o["label"]).to_string(), votes as i32, percent as i32, o["mine"] == true)
+        })
+        .collect()
+}
+
 pub fn messages(list: &[Message]) -> Vec<MsgData> {
     list.iter()
         .map(|m| {
@@ -167,7 +245,13 @@ pub fn messages(list: &[Message]) -> Vec<MsgData> {
                 .find(|a| a.voice && !m.deleted)
                 .map(|a| format!("Sprachnachricht abspielen ({}:{:02})", a.duration_ms / 60000, a.duration_ms / 1000 % 60))
                 .unwrap_or_default();
+            let poll = if m.deleted { &Value::Null } else { &m.data["poll"] };
+            let total = poll["total_voters"].as_i64().unwrap_or(0);
             MsgData {
+                poll: poll_options(poll),
+                poll_info: if poll.is_object() { format!("{total} {} abgestimmt", if total == 1 { "Person hat" } else { "Personen haben" }) } else { String::new() },
+                poll_closed: poll["closed"] == true,
+                poll_multiple: poll["multiple"] == true,
                 id: m.id as i32,
                 sender: m.sender.clone(),
                 text: m.text.clone(),
@@ -183,3 +267,18 @@ pub fn messages(list: &[Message]) -> Vec<MsgData> {
         .collect()
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn umfrage_avatar_und_menue() {
+        let poll = serde_json::json!({ "total_voters": 3, "options": [{ "id": 1, "label": "Montag", "votes": 2, "mine": true }, { "id": 2, "label": "Dienstag", "votes": 1 }] });
+        assert_eq!(poll_options(&poll), vec![(1, "Montag".into(), 2, 67, true), (2, "Dienstag".into(), 1, 33, false)]);
+        assert_eq!(initials("Anna Maria Muster"), "AM");
+        assert_eq!(avatar_tint("David Huber"), avatar_tint("David Huber"));
+        assert!(!menu_glyph("n:search:chat").is_empty() && !menu_glyph("mute:60").is_empty());
+        assert!(menu_glyph("none").is_empty());
+    }
+}

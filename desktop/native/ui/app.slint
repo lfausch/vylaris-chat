@@ -3,10 +3,11 @@ import "../../assets/boxicons.ttf";
 import "../../assets/DejaVuSans.ttf";
 import "../../assets/DejaVuSans-Bold.ttf";
 
-export struct Conv { id: int, name: string, preview: string, unread: int, initial: string, avatar: image, has-avatar: bool, presence: int }
-export struct Msg { id: int, sender: string, text: string, rich: styled-text, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string, picture: image, has-picture: bool, voice: string, link: string, link-url: string }
+export struct Conv { id: int, name: string, preview: string, unread: int, initial: string, avatar: image, has-avatar: bool, presence: int, kind: int, tint: color }
+export struct PollOption { id: int, label: string, votes: int, percent: int, mine: bool }
+export struct Msg { id: int, sender: string, text: string, rich: styled-text, time: string, own: bool, system: bool, encrypted: bool, quote: string, extra: string, picture: image, has-picture: bool, voice: string, link: string, link-url: string, poll: [PollOption], poll-info: string, poll-closed: bool, poll-multiple: bool }
 export struct Action { id: string, label: string }
-export struct Item { id: string, label: string, sub: string }
+export struct Item { id: string, label: string, sub: string, glyph: string }
 export struct Block { kind: string, label: string, sub: string, glyph: string, top: bool, bottom: bool, value: string, checked: bool, secret: bool, danger: bool, options: [string], selected: int, picture: image }
 
 export global C {
@@ -162,6 +163,7 @@ export component AppWindow inherits Window {
     in-out property <string> field3;
     callback menu();
     callback chat-menu();
+    callback vote(int, int);
     callback attach();
     callback older();
     callback select-message(int);
@@ -309,9 +311,14 @@ export component AppWindow inherits Window {
                                 padding: 10px;
                                 spacing: 10px;
                                 Rectangle {
-                                    width: 40px; height: 40px; border-radius: 20px; background: C.accent;
-                                    Text { text: c.initial; color: white; horizontal-alignment: center; vertical-alignment: center; }
-                                    if c.has-avatar: Rectangle { border-radius: 20px; clip: true; Image { source: c.avatar; width: 100%; height: 100%; image-fit: cover; } }
+                                    // Wie im Web: Person farbig mit Initialen, Gruppe und Notizen mit Symbol.
+                                    width: 40px; height: 40px;
+                                    border-radius: c.kind == 1 ? 14px : 20px;
+                                    background: c.kind == 1 ? C.accent.with-alpha(0.15) : c.kind == 2 ? (C.dark ? #4a3310 : #fef3c7) : c.tint;
+                                    if c.kind == 0: Text { text: c.initial; color: white; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+                                    if c.kind == 1: Icon { text: "\u{eaff}"; color: C.accent; }
+                                    if c.kind == 2: Icon { text: "\u{e9e7}"; color: C.dark ? #fcd34d : #b45309; }
+                                    if c.has-avatar: Rectangle { border-radius: parent.border-radius; clip: true; Image { source: c.avatar; width: 100%; height: 100%; image-fit: cover; } }
                                     // Präsenz: 1 online, 2 abwesend
                                     if c.presence > 0: Rectangle {
                                         x: 28px; y: 28px; width: 12px; height: 12px; border-radius: 6px;
@@ -393,7 +400,7 @@ export component AppWindow inherits Window {
                         alignment: m.system ? center : m.own ? end : start;
                         if m.system: Text { text: m.text; color: C.muted; font-size: 12px; }
                         if !m.system: Rectangle {
-                            width: min(560px, max(180px, probe.preferred-width + 28px, m.has-picture ? 340px : 0px, m.voice != "" ? 260px : 0px, m.link != "" ? 360px : 0px), scroll.visible-width - 80px);
+                            width: min(560px, max(180px, probe.preferred-width + 28px, m.has-picture ? 340px : 0px, m.voice != "" ? 260px : 0px, m.link != "" ? 360px : 0px, m.poll.length > 0 ? 360px : 0px), scroll.visible-width - 80px);
                             height: bubble.preferred-height;
                             border-radius: 14px;
                             background: m.own ? C.own : C.panel;
@@ -409,6 +416,32 @@ export component AppWindow inherits Window {
                                 if !m.own: Text { text: m.sender; color: C.accent; font-size: 12px; }
                                 if m.quote != "": Text { text: m.quote; color: C.muted; font-size: 12px; overflow: elide; }
                                 if m.text != "": StyledText { text: m.rich; default-color: C.ink; link-color: C.accent; link-clicked(u) => { root.open-link(u); } }
+                                if m.poll.length > 0: VerticalLayout {
+                                    spacing: 6px;
+                                    padding-top: 4px;
+                                    HorizontalLayout {
+                                        alignment: start; spacing: 5px;
+                                        Icon { text: "\u{ebc5}"; font-size: 13px; color: C.accent; }
+                                        Text { text: m.poll-closed ? "Umfrage beendet" : m.poll-multiple ? "Umfrage, mehrere Antworten" : "Umfrage, eine Antwort"; font-size: 11px; color: C.muted; vertical-alignment: center; }
+                                    }
+                                    for o in m.poll: Rectangle {
+                                        height: 40px;
+                                        border-radius: 8px;
+                                        border-width: 1px;
+                                        border-color: o.mine ? C.accent : C.line;
+                                        clip: true;
+                                        Rectangle { x: 0; width: parent.width * o.percent / 100; background: o.mine ? C.accent.with-alpha(0.22) : C.muted.with-alpha(0.14); }
+                                        pta := TouchArea { enabled: !m.poll-closed && !root.busy && !root.selecting; mouse-cursor: pointer; clicked => { root.vote(m.id, o.id); } }
+                                        Rectangle { background: pta.has-hover ? C.accent.with-alpha(0.08) : transparent; }
+                                        HorizontalLayout {
+                                            padding-left: 10px; padding-right: 10px; spacing: 8px;
+                                            Icon { text: o.mine ? "\u{ea46}" : "\u{ea5c}"; font-size: 17px; color: o.mine ? C.accent : C.muted; }
+                                            Text { text: o.label; color: C.ink; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                            Text { text: o.votes + " · " + o.percent + "%"; color: C.muted; font-size: 12px; vertical-alignment: center; }
+                                        }
+                                    }
+                                    Text { text: m.poll-info; font-size: 11px; color: C.muted; }
+                                }
                                 if m.has-picture: Image {
                                     source: m.picture;
                                     height: min(260px, self.source.height * 1px);
@@ -665,10 +698,15 @@ export component AppWindow inherits Window {
                         border-radius: 8px;
                         background: ita.has-hover ? C.bg : transparent;
                         ita := TouchArea { mouse-cursor: pointer; clicked => { root.item(it.id); } }
-                        VerticalLayout {
-                            padding-left: 10px; padding-right: 10px; alignment: center;
-                            Text { text: it.label; color: C.ink; overflow: elide; }
-                            if it.sub != "": Text { text: it.sub; color: C.muted; font-size: 12px; overflow: elide; }
+                        HorizontalLayout {
+                            padding-left: 10px; padding-right: 10px; spacing: 12px;
+                            if it.glyph != "": Icon { width: 22px; text: it.glyph; color: C.accent; }
+                            VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                Text { text: it.label; color: C.ink; overflow: elide; }
+                                if it.sub != "": Text { text: it.sub; color: C.muted; font-size: 12px; overflow: elide; }
+                            }
                         }
                     }
                 }

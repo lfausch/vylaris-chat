@@ -29,6 +29,8 @@ pub enum Cmd {
     Older,
     Select(i64),
     Action(String),
+    /// Antwort einer Umfrage direkt in der Karte angeklickt.
+    Vote(i64, i64),
     Menu,
     ChatMenu,
     Item(String),
@@ -562,7 +564,7 @@ impl Worker {
             item("n:bookmarks", "Lesezeichen", ""),
             item("n:reminders", "Erinnerungen", ""),
             item("n:archived", "Archivierte Chats", ""),
-            item("n:settings", "Einstellungen", "Profil, Status, Sicherheit, Datenschutz, Updates"),
+            item("n:settings", "Einstellungen", "Profil, Sicherheit, Datenschutz, Updates"),
         ];
         let mut items = items;
         if self.client()?.api("GET", "api/bootstrap", None)?["me"]["role"] == "admin" {
@@ -1374,6 +1376,12 @@ impl Worker {
             }
             Cmd::Selection(what) => self.selection(what),
             Cmd::Action(id) => self.message_action(&id),
+            Cmd::Vote(mid, option) => {
+                self.selected = mid;
+                let done = self.message_action(&format!("vote:{option}"));
+                self.selected = 0;
+                done.and_then(|()| self.refresh(false))
+            }
             Cmd::Menu => self.menu(),
             Cmd::ChatMenu => self.chat_menu(),
             Cmd::Item(id) => self.item(&id),

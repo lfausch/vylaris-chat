@@ -63,6 +63,7 @@ fn main() -> Result<(), slint::PlatformError> {
     on!(on_logout, | | Cmd::Logout);
     on!(on_menu, | | Cmd::Menu);
     on!(on_chat_menu, | | Cmd::ChatMenu);
+    on!(on_vote, |m, o| Cmd::Vote(i64::from(m), i64::from(o)));
     on!(on_attach, | | Cmd::Attach);
     on!(on_older, | | Cmd::Older);
     on!(on_select_message, |id| Cmd::Select(i64::from(id)));
