@@ -251,6 +251,14 @@ export function openPopover(anchor, content, { align = 'left' } = {}) {
   return wrap;
 }
 
+/** Fehlerzustand mit «Erneut versuchen» für Listen und Bereiche. */
+export function errorState(message, onRetry, tag = 'div') {
+  return h(tag, { class: 'vl-error p-6 text-center text-sm', role: 'alert' },
+    icon('error-circle', 'mb-2 block text-3xl text-red-600 dark:text-red-400'),
+    h('p', { class: 'mb-3 text-slate-600 dark:text-neutral-300' }, message),
+    onRetry ? h('button', { type: 'button', class: 'btn btn-secondary btn-sm', onclick: onRetry }, icon('refresh', 'text-base'), 'Erneut versuchen') : null);
+}
+
 export function skeletonList(n = 6) {
   const box = h('div', { class: 'space-y-1 p-2', 'aria-hidden': 'true' });
   for (let i = 0; i < n; i++) {

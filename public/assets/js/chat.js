@@ -301,8 +301,12 @@ export async function loadDetails(id) {
   try {
     const res = await api.get(`/api/conversations/${id}`);
     store.members.set(id, res.conversation);
+    (store.detailErrors ??= new Map()).delete(id);
     store.emit('details', id);
-  } catch { /* Details sind optional */ }
+  } catch (e) {
+    // Vorhandene Angaben bleiben stehen; ohne Angaben zeigt die Seitenleiste den Fehler
+    if (!store.members.has(id)) { (store.detailErrors ??= new Map()).set(id, e.message); store.emit('details', id); }
+  }
 }
 
 async function syncNewer(id) {

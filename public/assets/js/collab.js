@@ -6,7 +6,7 @@ import { store } from './store.js';
 import { renderRich } from './richtext.js';
 import { h, icon, clear, userAvatar, timeOf, fullDate, dayLabel, relativeSeen, url, debounce, copyText } from './util.js';
 import { meetingNode } from './meets.js';
-import { toast, modal, confirmDialog, menu } from './ui.js';
+import { toast, modal, confirmDialog, menu, errorState, skeletonList } from './ui.js';
 
 const isGuest = () => store.me?.role === 'guest';
 const canCreate = () => !isGuest();
@@ -287,8 +287,11 @@ export async function openThread(convId, messageId) {
     renderThread(true);
     restoreThreadDraft();
   } catch (e) {
-    toast(e.message, 'error');
-    closeThread();
+    if (thread.convId !== convId) return;
+    thread.loading = false;
+    renderThread();
+    clear(thread.list);
+    thread.list.append(errorState(e.message, () => openThread(convId, messageId)));
   }
 }
 
@@ -337,7 +340,7 @@ function renderThread(scroll = false) {
   thread.list = list;
   el.append(list);
   if (thread.loading || !thread.root) {
-    list.append(h('p', { class: 'text-sm text-slate-500' }, 'Wird geladen …'));
+    list.append(thread.loading ? skeletonList(3) : h('p', { class: 'text-sm text-slate-500' }, 'Wird geladen …'));
     return;
   }
   list.append(threadBubble(thread.root, { root: true }),
@@ -506,7 +509,11 @@ export async function calendarFeedSection(pane) {
   pane.append(h('h3', { class: 'mb-1 mt-6 text-sm font-semibold' }, 'Kalender abonnieren'),
     h('p', { class: 'mb-3 text-sm text-slate-600 dark:text-neutral-400' }, 'Alle Termine deiner Unterhaltungen als persönlicher Kalender-Feed für Outlook, Apple Kalender, Google Kalender und andere (nur lesen).'), box);
   let status = { enabled: false };
-  try { status = await api.get('/api/me/calendar-feed'); } catch { /* egal */ }
+  const fetchStatus = async () => {
+    clear(box);
+    box.append(h('div', { class: 'skeleton h-8 w-48' }));
+    try { status = await api.get('/api/me/calendar-feed'); paint(); } catch (e) { clear(box); box.append(errorState(e.message, fetchStatus)); }
+  };
   const paint = (shownUrl = null) => {
     clear(box);
     if (!status.enabled) {
@@ -536,7 +543,7 @@ export async function calendarFeedSection(pane) {
     if (!ok) return;
     try { await api.del('/api/me/calendar-feed'); status = { enabled: false }; paint(); } catch (e) { toast(e.message, 'error'); }
   }
-  paint();
+  fetchStatus();
 }
 
 export { canCreate };

@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { store } from './store.js';
 import { h, icon, clear, userAvatar, convAvatar, humanSize, relativeSeen, presenceLabel, url, debounce, listTime, state } from './util.js';
-import { toast, modal, openPopover, closeMenu } from './ui.js';
+import { toast, modal, openPopover, closeMenu, errorState } from './ui.js';
 import { calendarFeedSection } from './collab.js';
 import { whenLabel } from './comfort.js';
 import { e2ee, forwardMessages } from './e2ee.js';
@@ -127,7 +127,7 @@ export function userPicker({ multi = false, exclude = [], onChange, onPick } = {
     } catch (e) {
       if (mine !== seq) return;
       clear(list);
-      list.append(h('li', { class: 'p-6 text-center text-sm text-red-600' }, e.message));
+      list.append(errorState(e.message, load, 'li'));
     }
   };
   input.addEventListener('input', debounce(load, 250));
@@ -772,7 +772,7 @@ function securityTab(pane, dlg) {
             onclick: async () => { try { await api.del(`/api/me/sessions/${s.id}`); loadSessions(); } catch (e) { toast(e.message, 'error'); } },
           }, 'Abmelden')));
       }
-    } catch (e) { clear(sessHost); sessHost.append(h('li', { class: 'p-4 text-sm text-red-600' }, e.message)); }
+    } catch (e) { clear(sessHost); sessHost.append(errorState(e.message, loadSessions, 'li')); }
   }
   sessAll.addEventListener('click', async () => {
     try { await api.post('/api/me/sessions/revoke-others'); toast('Alle anderen Geräte wurden abgemeldet.', 'success'); loadSessions(); } catch (e) { toast(e.message, 'error'); }
@@ -810,7 +810,7 @@ function securityTab(pane, dlg) {
       tfaHost.append(
         h('p', { class: 'mb-3 flex items-center gap-2 text-sm' }, icon('check-shield', 'text-xl text-emerald-600'), `Aktiv · ${st.recovery_left} Wiederherstellungscodes übrig`),
         pw, h('div', { class: 'flex flex-wrap gap-2' }, regen, st.required ? null : off), codes);
-    } catch (e) { clear(tfaHost); tfaHost.append(h('p', { class: 'text-sm text-red-600' }, e.message)); }
+    } catch (e) { clear(tfaHost); tfaHost.append(errorState(e.message, loadTfa)); }
   }
   loadTfa();
 
@@ -859,6 +859,7 @@ export async function notificationsPanel(anchor) {
     h('div', { class: 'flex items-center justify-between border-b border-slate-200 px-4 py-2.5 dark:border-neutral-700' }, h('h2', { class: 'text-sm font-semibold' }, 'Benachrichtigungen'), markAll), list);
   openPopover(anchor, box, { align: 'left' });
   const typeIcon = { mention: 'at', invite: 'user-plus', added: 'group', message: 'message-rounded', reminder: 'alarm' };
+  const fetchList = async () => {
   try {
     const res = await api.get('/api/notifications');
     store.notificationsUnread = res.unread;
@@ -884,8 +885,10 @@ export async function notificationsPanel(anchor) {
     });
   } catch (e) {
     clear(list);
-    list.append(h('li', { class: 'p-6 text-center text-sm text-red-600' }, e.message));
+    list.append(errorState(e.message, () => { clear(list); list.append(h('li', { class: 'p-4' }, h('div', { class: 'skeleton h-10 w-full' }))); fetchList(); }, 'li'));
   }
+  };
+  await fetchList();
 }
 
 // ---------------------------------------------------------- Tastenkürzel

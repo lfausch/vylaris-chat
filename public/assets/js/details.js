@@ -6,7 +6,7 @@ import { verifyDialog } from './e2ee-ui.js';
 import { store } from './store.js';
 import { h, icon, clear, userAvatar, convAvatar, humanSize, url, relativeSeen, presenceLabel, fullDate, isMuted } from './util.js';
 import { muteMenu, mutedSuffix } from './comfort.js';
-import { toast, modal, confirmDialog, menu, skeletonList } from './ui.js';
+import { toast, modal, confirmDialog, menu, skeletonList, errorState } from './ui.js';
 import { loadDetails, setPref, closeConversation } from './chat.js';
 import { field, userPicker, profileDialog, lightbox } from './dialogs.js';
 
@@ -97,7 +97,11 @@ function render() {
 
   const pane = h('div', { class: 'p-3', role: 'tabpanel' });
   body.append(pane);
-  if (!d) { pane.append(skeletonList(4)); return; }
+  if (!d) {
+    const failed = store.detailErrors?.get(c.id);
+    pane.append(failed ? errorState(failed, () => { store.detailErrors.delete(c.id); render(); loadDetails(c.id); }) : skeletonList(4));
+    return;
+  }
 
   if (tab === 'members') renderMembers(pane, c, d, canMod, myRole);
   else if (tab === 'files') renderFiles(pane, d);

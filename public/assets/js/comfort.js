@@ -3,7 +3,7 @@
 import { api } from './api.js';
 import { store } from './store.js';
 import { h, icon, clear, listTime, timeOf, fullDate, isMuted } from './util.js';
-import { menu, modal, toast } from './ui.js';
+import { menu, modal, toast, errorState } from './ui.js';
 
 const MIN = 60000;
 const HOUR = 3600000;
@@ -192,6 +192,8 @@ export function savedDialog(startTab = 'bookmarks') {
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  const failed = {};
+
   function draw() {
     clear(tabs);
     for (const [key, label] of [['bookmarks', 'Gemerkt'], ['reminders', 'Erinnerungen']]) {
@@ -204,6 +206,7 @@ export function savedDialog(startTab = 'bookmarks') {
     }
     clear(list);
     const rows = data[tab];
+    if (failed[tab]) { list.append(errorState(failed[tab], () => { data[tab] = null; load(); })); return; }
     if (rows === null) { list.append(h('div', { class: 'skeleton h-14 w-full' })); return; }
     if (!rows.length) {
       list.append(h('div', { class: 'py-10 text-center text-sm text-slate-500 dark:text-neutral-400' },
@@ -225,13 +228,13 @@ export function savedDialog(startTab = 'bookmarks') {
   }
 
   async function load() {
+    delete failed[tab];
     draw();
     try {
       const res = await api.get(tab === 'bookmarks' ? '/api/bookmarks' : '/api/reminders');
       data[tab] = tab === 'bookmarks' ? res.bookmarks : res.reminders;
     } catch (e) {
-      data[tab] = [];
-      toast(e.message, 'error');
+      failed[tab] = e.message;
     }
     draw();
   }
