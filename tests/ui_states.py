@@ -24,6 +24,20 @@ with sync_playwright() as p:
     cid = pg.evaluate("async()=>{const b=await(await fetch('/api/bootstrap')).json();return b.conversations.find(c=>c.type==='group').id}")
     pg.goto(f'{B}/?c={cid}'); pg.wait_for_selector('#composer-input')
     case('Details', f'**/api/conversations/{cid}', lambda: (pg.reload(), pg.wait_for_selector('#composer-input'), pg.click('button[aria-label="Details"]')), lambda: None)
+    # Rundgang
+    pg.goto(B + '/'); pg.wait_for_selector('#sidebar'); pg.evaluate("()=>localStorage.clear()"); pg.reload(); pg.wait_for_selector('#sidebar')
+    pg.keyboard.press('Control+k'); pg.keyboard.type('Rundgang'); pg.keyboard.press('Enter'); pg.wait_for_selector('dialog.vl-tour[open]')
+    chk('Rundgang öffnet bei Schritt 1', 'Schritt 1 von' in pg.inner_text('.tour-card'))
+    pg.keyboard.press('Enter'); chk('Weiter per Tastatur', 'Schritt 2 von' in pg.inner_text('.tour-card'))
+    pg.screenshot(path='/tmp/tour.png')
+    pg.keyboard.press('Escape'); pg.wait_for_selector('dialog.vl-tour', state='detached'); chk('Escape überspringt', True)
+    pg.set_viewport_size({'width': 390, 'height': 780}); pg.keyboard.press('Control+k'); pg.keyboard.type('Rundgang'); pg.keyboard.press('Enter'); pg.wait_for_selector('.tour-card')
+    n = 0
+    while pg.locator('dialog.vl-tour[open]').count() and n < 10:
+        box = pg.locator('.tour-card').bounding_box(); chk(f'Karte {n + 1} liegt im Bild (Handy)', box['x'] >= 0 and box['y'] >= 0 and box['x'] + box['width'] <= 390 and box['y'] + box['height'] <= 780, box)
+        pg.locator('.tour-card .btn-primary').click(); n += 1; pg.wait_for_timeout(150)
+    chk('Rundgang endet', pg.locator('dialog.vl-tour').count() == 0)
+    pg.set_viewport_size({'width': 1400, 'height': 900})
     # Spaltenwahl und Sammelaktionen
     def sql(q): return subprocess.run(['mysql', '-N', '-B', 'messenger_test', '-e', q], capture_output=True, text=True).stdout.strip()
     pg.goto(B + '/admin/logs'); pg.click('.col-chooser > summary'); pg.locator('.col-menu label', has_text='IP').locator('input').uncheck()

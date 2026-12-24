@@ -2,12 +2,14 @@
 import { h, icon, clear } from './util.js';
 import { store } from './store.js';
 import { settingsDialog, shortcutsDialog } from './dialogs.js';
+import { startTour } from './tour.js';
 
 const KEY = 'vl.start';
 const read = () => { try { return JSON.parse(localStorage.getItem(`${KEY}.${store.me?.id}`) || '{}') || {}; } catch { return {}; } };
 const write = (patch) => { try { localStorage.setItem(`${KEY}.${store.me?.id}`, JSON.stringify({ ...read(), ...patch })); } catch { /* ohne Speicher weiter */ } };
 
 const steps = () => [
+  { label: 'Rundgang durch die Oberfläche', icon: 'compass', done: !!read().tour, run: () => startTour({ onDone: () => { write({ tour: true }); paint(); } }) },
   { label: 'Profilbild hinzufügen', icon: 'user-circle', done: !!store.me?.has_avatar, run: () => settingsDialog('profile') },
   { label: 'Benachrichtigungen einschalten', icon: 'bell', skip: !('Notification' in window), done: !!store.me?.settings?.notify_browser && 'Notification' in window && Notification.permission === 'granted', run: () => settingsDialog('notifications') },
   store.me?.role === 'guest' ? null : { label: 'Erste Unterhaltung starten', icon: 'message-rounded-add', done: [...store.conversations.values()].some((c) => c.type !== 'notes' && c.last_message), run: () => store.emit('new-chat') },

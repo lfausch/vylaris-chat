@@ -214,3 +214,9 @@ table td[hidden], table th[hidden] { display: none !important; }
 .col-menu label:hover { background: rgb(238 241 245); }
 .dark .col-menu { background: #1f2530; border-color: #323946; }
 .dark .col-menu label:hover { background: #323946; }
+dialog.vl-tour { position: fixed; inset: 0; margin: 0; padding: 0; border: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; background: transparent; color: inherit; overflow: hidden; }
+dialog.vl-tour::backdrop { background: transparent; }
+.tour-ring { position: fixed; border-radius: 12px; border: 2px solid rgb(var(--accent)); box-shadow: 0 0 0 200vmax rgba(11,16,27,.55); pointer-events: none; transition: all var(--dur) var(--ease); }
+.tour-card { position: fixed; width: min(20rem, calc(100vw - 24px)); border-radius: 16px; background: #fff; padding: 16px; box-shadow: 0 16px 48px -12px rgba(16,24,40,.45); }
+.dark .tour-card { background: #1f2530; color: #eceef2; }
+@media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }
