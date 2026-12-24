@@ -121,7 +121,8 @@ dialog.vl-confirm::backdrop { background: rgb(2 6 23 / .5); }
 .pw-rules { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .75rem; color: #64748b; }
 .pw-rules li { display: inline-flex; align-items: center; gap: 4px; }
 .pw-rules li.is-met { color: #059669; }
-.char-count { margin-top: 2px; text-align: right; font-size: .7rem; color: #94a3b8; }
+.char-count { margin-top: 2px; text-align: right; font-size: .7rem; color: #616b7f; }
+:where(html.dark) .char-count { color: #949cab; }
 .char-count.is-near { color: #d97706; }
 form[data-dirty] button[type='submit'].btn-primary { box-shadow: 0 0 0 3px rgb(var(--accent) / .3); }
 form[data-dirty] button[type='submit'].btn-primary::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }

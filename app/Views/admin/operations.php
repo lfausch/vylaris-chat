@@ -27,7 +27,7 @@ $ico = ['ok' => 'check-circle', 'warn' => 'error', 'error' => 'x-circle'];
   <form method="post" action="<?= e(url('admin/operations/test-alert')) ?>" class="mb-4"><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit">Test-E-Mail senden</button></form>
   <?php if ($errors['lines']): ?>
     <h3 class="mb-1 text-sm font-semibold">Letzte Einträge</h3>
-    <pre class="max-h-64 overflow-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-neutral-800"><?= e(implode("\n", $errors['lines'])) ?></pre>
+    <pre tabindex="0" aria-label="Fehlerprotokoll" class="max-h-64 overflow-auto rounded-lg bg-slate-100 p-3 text-xs dark:bg-neutral-800"><?= e(implode("\n", $errors['lines'])) ?></pre>
   <?php else: ?><p class="text-sm text-slate-500">Keine Fehler protokolliert.</p><?php endif; ?>
 </section>
 
