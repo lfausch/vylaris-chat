@@ -54,7 +54,7 @@ $v = static fn (string $f): string => (string) @filemtime(ROOT_PATH . '/public/'
         <div class="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-soft sm:p-8 dark:border-neutral-800 dark:bg-neutral-900">
           <?= $content ?>
         </div>
-        <p class="mt-6 text-center text-xs text-slate-500 dark:text-neutral-500">Nachrichten werden auf dem Server gespeichert · <a class="underline hover:text-accent" href="<?= e(url('privacy')) ?>">Datenschutz</a></p>
+        <p class="mt-6 text-center text-xs text-slate-500 dark:text-neutral-400">Nachrichten werden auf dem Server gespeichert · <a class="underline hover:text-accent" href="<?= e(url('privacy')) ?>">Datenschutz</a></p>
       </div>
     </main>
   </div>

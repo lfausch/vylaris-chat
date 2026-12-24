@@ -92,7 +92,7 @@ export function userPicker({ multi = false, exclude = [], onChange, onPick } = {
   const paintRows = () => {
     for (const li of list.children) {
       const on = selected.has(Number(li.dataset.uid));
-      li.setAttribute('aria-selected', String(on));
+      li.querySelector('[role=option]')?.setAttribute('aria-selected', String(on));
       li.querySelector('.pick-mark')?.classList.toggle('opacity-0', !on);
     }
   };
@@ -116,8 +116,8 @@ export function userPicker({ multi = false, exclude = [], onChange, onPick } = {
         return;
       }
       for (const u of users) {
-        list.append(h('li', { role: 'option', 'aria-selected': String(selected.has(u.id)), dataset: { uid: u.id } },
-          h('button', { type: 'button', class: 'flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none dark:hover:bg-neutral-800 dark:focus:bg-neutral-800', onclick: () => pick(u) },
+        list.append(h('li', { role: 'presentation', dataset: { uid: u.id } },
+          h('button', { type: 'button', role: 'option', 'aria-selected': String(selected.has(u.id)), class: 'flex w-full items-center gap-3 px-3 py-2.5 text-left transition hover:bg-slate-50 focus:bg-slate-50 focus:outline-none dark:hover:bg-neutral-800 dark:focus:bg-neutral-800', onclick: () => pick(u) },
             userAvatar(u, 'md', true),
             h('span', { class: 'min-w-0 flex-1' },
               h('span', { class: 'block truncate text-sm font-medium' }, u.display_name),
@@ -392,14 +392,14 @@ export function settingsDialog(startTab = null) {
     for (const [key, label, ic, sub] of tabs) {
       const on = current === key;
       nav.append(h('button', {
-        role: 'tab', type: 'button', 'aria-selected': String(on), 'aria-label': label,
+        role: 'tab', type: 'button', 'aria-selected': String(on),
         class: `flex items-center gap-3 rounded-xl px-2 py-2 text-left transition ${on ? 'sm:bg-accent/10' : 'hover:bg-slate-100 dark:hover:bg-neutral-800'}`,
         onclick: () => { current = key; detail = true; paint(); },
       }, icon(ic, 'set-ico'),
       h('span', { class: 'min-w-0 flex-1' },
         h('span', { class: `block text-sm font-medium ${on ? 'sm:text-accent' : ''}` }, label),
         h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, sub)),
-      icon('chevron-right', 'text-lg text-slate-400 sm:hidden')));
+      icon('chevron-right', 'text-lg text-slate-500 dark:text-neutral-400 sm:hidden')));
     }
     clear(pane);
     ({ profile: profileTab, notifications: notificationsTab, privacy: privacyTab, mydata: myDataTab, appearance: appearanceTab, calendar: calendarTab, security: securityTab })[current](pane, dlg, (tab) => { current = tab; detail = true; paint(); });
@@ -567,7 +567,7 @@ function myDataTab(pane, dlg, goto) {
         if (j.status === 'queued' || j.status === 'running') pending = true;
         const label = { queued: 'In Warteschlange …', running: 'Wird erstellt …', failed: j.error ? `Nicht verfügbar (${j.error})` : 'Fehlgeschlagen' }[j.status];
         dlList.append(h('li', { class: 'flex items-center gap-3 rounded-lg border border-slate-200 px-3 py-2 dark:border-neutral-700' },
-          icon(j.status === 'done' ? 'package' : 'time-five', 'text-xl text-slate-400'),
+          icon(j.status === 'done' ? 'package' : 'time-five', 'text-xl text-slate-500 dark:text-neutral-400'),
           h('div', { class: 'min-w-0 flex-1' },
             h('p', { class: 'truncate font-medium' }, `Export vom ${new Date(j.created_at).toLocaleString('de-CH')}`),
             h('p', { class: 'text-xs text-slate-500 dark:text-neutral-400' }, j.status === 'done' ? `${humanSize(j.size)} · verfügbar bis ${new Date(j.expires_at).toLocaleDateString('de-CH')}` : label)),
@@ -763,7 +763,7 @@ function securityTab(pane, dlg) {
       sessAll.classList.toggle('hidden', res.sessions.length < 2);
       for (const s of res.sessions) {
         sessHost.append(h('li', { class: 'flex items-center gap-3 px-3 py-2.5' },
-          icon(/Android|iPhone|iPad|Mobile/.test(s.user_agent || '') ? 'mobile' : 'laptop', 'text-2xl text-slate-400'),
+          icon(/Android|iPhone|iPad|Mobile/.test(s.user_agent || '') ? 'mobile' : 'laptop', 'text-2xl text-slate-500 dark:text-neutral-400'),
           h('div', { class: 'min-w-0 flex-1' },
             h('p', { class: 'truncate text-sm font-medium' }, describeAgent(s.user_agent), s.current ? h('span', { class: 'ml-2 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' }, 'Dieses Gerät') : null),
             h('p', { class: 'truncate text-xs text-slate-500 dark:text-neutral-400' }, `${s.ip} · zuletzt aktiv ${relativeSeen(s.last_activity_at)}`)),
@@ -855,7 +855,7 @@ function deleteAccountDialog(parent) {
 export async function notificationsPanel(anchor) {
   const list = h('ul', { class: 'scroll-thin max-h-96 divide-y divide-slate-100 overflow-y-auto dark:divide-neutral-700' }, h('li', { class: 'p-4' }, h('div', { class: 'skeleton h-10 w-full' })));
   const markAll = h('button', { class: 'btn btn-ghost btn-sm', type: 'button' }, 'Alle gelesen');
-  const box = h('div', { class: 'w-[22rem] max-w-[calc(100vw-1rem)]' },
+  const box = h('div', { role: 'dialog', 'aria-label': 'Benachrichtigungen', class: 'w-[22rem] max-w-[calc(100vw-1rem)]' },
     h('div', { class: 'flex items-center justify-between border-b border-slate-200 px-4 py-2.5 dark:border-neutral-700' }, h('h2', { class: 'text-sm font-semibold' }, 'Benachrichtigungen'), markAll), list);
   openPopover(anchor, box, { align: 'left' });
   const typeIcon = { mention: 'at', invite: 'user-plus', added: 'group', message: 'message-rounded', reminder: 'alarm' };

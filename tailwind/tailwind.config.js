@@ -16,7 +16,7 @@ module.exports = {
         // Akzentfarbe ist im Adminbereich frei konfigurierbar (CSS-Variable --accent als "r g b")
         accent: 'rgb(var(--accent) / <alpha-value>)',
         // Ruhigere, leicht bläuliche Neutraltöne (hell: slate, dunkel: neutral)
-        slate: { 50: '#f6f7fa', 100: '#eef1f5', 200: '#e2e6ed', 300: '#cdd3dd', 400: '#9aa3b2', 500: '#667085', 600: '#4a5468', 700: '#353d4e', 800: '#1e2533', 900: '#121826', 950: '#0b101b' },
+        slate: { 50: '#f6f7fa', 100: '#eef1f5', 200: '#e2e6ed', 300: '#cdd3dd', 400: '#9aa3b2', 500: '#616b7f', 600: '#4a5468', 700: '#353d4e', 800: '#1e2533', 900: '#121826', 950: '#0b101b' },
         neutral: { 50: '#f7f8fa', 100: '#eceef2', 200: '#dde1e8', 300: '#c3c9d4', 400: '#949cab', 500: '#6b7384', 600: '#4f5767', 700: '#323946', 800: '#1f2530', 900: '#161b24', 950: '#0d1118' },
       },
       fontFamily: {

@@ -136,11 +136,11 @@ function renderHeader() {
   }
   el.header.append(
     h('button', { class: 'btn-icon -ml-1 lg:hidden', 'aria-label': 'Zurück zur Liste', onclick: () => { store.mobileView = 'list'; store.emit('mobile-view'); } }, icon('chevron-left', 'text-2xl')),
-    h('button', { class: 'flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left transition hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: toggleDetails, 'aria-label': 'Unterhaltungsdetails anzeigen' },
+    h('button', { class: 'flex min-w-0 flex-1 items-center gap-3 rounded-xl p-1 text-left transition hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: toggleDetails },
       convAvatar(c, 'md', true),
       h('span', { class: 'min-w-0' },
-        h('span', { class: 'flex items-center gap-1.5 truncate text-sm font-semibold' }, h('span', { class: 'truncate' }, c.name), isMuted(c) ? h('span', { title: `Stummgeschaltet ${mutedSuffix(c)}`.trim(), class: 'inline-flex' }, icon('bell-off', 'text-sm text-slate-400')) : null, c.pinned ? icon('pin', 'text-sm text-slate-400') : null),
-        h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, sub))),
+        h('span', { class: 'flex items-center gap-1.5 truncate text-sm font-semibold' }, h('span', { class: 'truncate' }, c.name), isMuted(c) ? h('span', { title: `Stummgeschaltet ${mutedSuffix(c)}`.trim(), class: 'inline-flex' }, icon('bell-off', 'text-sm text-slate-500 dark:text-neutral-400')) : null, c.pinned ? icon('pin', 'text-sm text-slate-500 dark:text-neutral-400') : null),
+        h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, sub), h('span', { class: 'sr-only' }, 'Unterhaltungsdetails anzeigen'))),
     canStartMeeting(c) ? h('button', { class: 'btn-icon', 'aria-label': 'Videomeeting starten', title: 'Videomeeting starten', onclick: () => startMeeting(c.id) }, icon('video')) : '',
     h('button', { class: 'btn-icon', 'aria-label': 'In dieser Unterhaltung suchen', title: 'In dieser Unterhaltung suchen', onclick: () => store.emit('search-in', c.id) }, icon('search')),
     h('button', { class: `btn-icon ${store.detailsOpen ? 'bg-slate-100 text-accent dark:bg-neutral-800' : ''}`, 'aria-label': 'Details', 'aria-pressed': String(store.detailsOpen), title: 'Details ein-/ausblenden', onclick: toggleDetails }, icon('info-circle')),
@@ -392,7 +392,7 @@ function renderList(mode = 'keep') {
     el.list.append(h('div', { class: 'flex justify-center pb-3' },
       h('button', { class: 'btn btn-secondary btn-sm', id: 'load-older', onclick: loadOlder }, icon('up-arrow-alt', 'text-base'), 'Ältere Nachrichten laden')));
   } else if (items.length) {
-    el.list.append(h('div', { class: 'pb-4 text-center text-xs text-slate-400' }, c.type === 'group' ? 'Beginn der Gruppe' : 'Beginn der Unterhaltung'));
+    el.list.append(h('div', { class: 'pb-4 text-center text-xs text-slate-500 dark:text-neutral-400' }, c.type === 'group' ? 'Beginn der Gruppe' : 'Beginn der Unterhaltung'));
   }
   if (!items.length) {
     el.list.append(h('div', { class: 'flex h-full flex-col items-center justify-center gap-2 text-center text-slate-500' },
@@ -548,8 +548,8 @@ function statusIcon(m) {
   const readable = store.me.settings.show_read_receipts;
   const label = { sent: 'Gesendet', delivered: 'Zugestellt', read: 'Gelesen' }[m.status];
   const detail = m.recipient_count > 1 && m.status !== 'sent' ? ` (${m.read_count} von ${m.recipient_count} gelesen)` : '';
-  if (m.status === 'sent') return h('span', { title: label, 'aria-label': label }, icon('check', 'text-sm'));
-  return h('span', { title: label + detail, 'aria-label': label + detail }, icon('check-double', `text-sm ${m.status === 'read' && readable !== false ? 'text-emerald-300' : ''}`));
+  if (m.status === 'sent') return h('span', { role: 'img', title: label, 'aria-label': label }, icon('check', 'text-sm'));
+  return h('span', { role: 'img', title: label + detail, 'aria-label': label + detail }, icon('check-double', `text-sm ${m.status === 'read' && readable !== false ? 'text-emerald-300' : ''}`));
 }
 
 function messageNode(m, { continues, last, group }) {
@@ -592,7 +592,7 @@ function messageNode(m, { continues, last, group }) {
     for (const a of m.attachments) body.append(attachmentNode(a, own));
   }
   const metaFlags = (m.pinned && !m.deleted) || (m.bookmarked && !m.deleted) || (m.reminder_at && !m.deleted) || (m.edited_at && !m.deleted);
-  const meta = (last || metaFlags || m._pending || m._state === 'failed') ? h('div', { class: `mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 ${own && !isCard ? 'text-white/75' : 'text-slate-400'}` },
+  const meta = (last || metaFlags || m._pending || m._state === 'failed') ? h('div', { class: `mt-0.5 flex items-center justify-end gap-1.5 text-[11px] leading-4 ${own && !isCard ? 'text-white' : 'text-slate-500 dark:text-neutral-400'}` },
     m.pinned && !m.deleted ? h('span', { title: 'Angeheftet', class: 'inline-flex' }, icon('pin', 'text-sm')) : null,
     m.bookmarked && !m.deleted ? h('span', { title: 'Gemerkt', class: 'inline-flex' }, icon('bookmark', 'text-sm')) : null,
     m.reminder_at && !m.deleted ? h('span', { title: `Erinnerung ${fullDate(m.reminder_at)}`, class: 'inline-flex' }, icon('alarm', 'text-sm')) : null,

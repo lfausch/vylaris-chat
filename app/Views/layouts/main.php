@@ -62,7 +62,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased dark:bg-neutral-950 dark:text-neutral-100">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Zum Inhalt springen</a>
   <div class="flex min-h-screen flex-col lg:flex-row">
-    <aside class="shrink-0 border-b border-slate-200/80 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r dark:border-neutral-800 dark:bg-neutral-900">
+    <aside aria-label="Seitenleiste" class="shrink-0 border-b border-slate-200/80 bg-white lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-64 lg:flex-col lg:overflow-y-auto lg:border-b-0 lg:border-r dark:border-neutral-800 dark:bg-neutral-900">
       <div class="flex items-center gap-2.5 px-5 py-4">
         <?php if (Settings::get('logo_file') !== ''): ?>
           <img src="<?= e(url('branding/logo')) ?>" alt="" class="h-8 w-8 rounded-lg object-contain">
@@ -91,7 +91,7 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
             <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:text-neutral-200 dark:hover:bg-neutral-800">
               <i class="bx bx-<?= e($gIcon) ?> text-xl text-slate-500 dark:text-neutral-400" aria-hidden="true"></i><span><?= e($gTitle) ?></span>
               <?php if ($badge > 0): ?><span class="ml-auto rounded-full bg-accent px-2 py-0.5 text-xs font-semibold text-white" title="Offene Datenschutzanfragen"><?= $badge ?></span><?php endif; ?>
-              <i class="bx bx-chevron-down <?= $badge > 0 ? '' : 'ml-auto ' ?>text-lg text-slate-400 transition group-open:rotate-180" aria-hidden="true"></i>
+              <i class="bx bx-chevron-down <?= $badge > 0 ? '' : 'ml-auto ' ?>text-lg text-slate-500 dark:text-neutral-400 transition group-open:rotate-180" aria-hidden="true"></i>
             </summary>
             <div class="mt-0.5 flex flex-col gap-0.5 border-l border-slate-200 pl-3 ml-5 dark:border-neutral-700"><?php foreach ($items as $it) { echo $link($it); } ?></div>
           </details>

@@ -31,7 +31,7 @@ function paint() {
     h('p', { class: 'mt-1 text-xs text-slate-500 dark:text-neutral-400' }, `${done} von ${list.length} erledigt`),
     h('ul', { class: 'mt-2 space-y-0.5' }, ...list.map((s) => h('li', {}, h('button', { class: 'flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-sm hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => s.run() },
       icon(s.done ? 'check-circle' : s.icon, `text-lg ${s.done ? 'text-emerald-500' : 'text-accent'}`),
-      h('span', { class: s.done ? 'text-slate-400 line-through' : '' }, s.label))))));
+      h('span', { class: s.done ? 'text-slate-500 dark:text-neutral-400 line-through' : '' }, s.label))))));
 }
 
 export function startCard() {

@@ -171,14 +171,14 @@ tr.row-empty td::before { content: '\ebf8'; font-family: boxicons !important; di
   .msg-text { white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
   /* Segmentierte Umschaltung (Tabs der Seitenleiste) */
   .seg { @apply flex gap-0.5 rounded-xl bg-slate-100 p-1 dark:bg-neutral-800/80; }
-  .seg-item { @apply relative flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-slate-500 transition hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-100; }
+  .seg-item { @apply relative flex flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[13px] font-medium text-slate-600 transition hover:text-slate-800 dark:text-neutral-400 dark:hover:text-neutral-100; }
   .seg-item[aria-selected='true'] { @apply bg-white text-slate-900 shadow-bubble dark:bg-neutral-700 dark:text-white; }
   /* Unterhaltungseintrag */
   .conv { @apply relative flex cursor-pointer items-center gap-3 rounded-xl px-2.5 py-2 transition-colors; }
   .conv:hover { @apply bg-slate-100/80 dark:bg-neutral-800/70; }
   .conv[aria-current='true'] { @apply bg-accent/10; }
   .conv[aria-current='true']::before { content: ''; position: absolute; left: -8px; top: 22%; bottom: 22%; width: 3px; border-radius: 3px; background: rgb(var(--accent)); }
-  .section-label { @apply px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-neutral-500; }
+  .section-label { @apply px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400; }
   /* Sprechblasen */
   .bubble { @apply relative min-w-0 max-w-full px-3.5 py-2 text-[14.5px] leading-[1.45] shadow-bubble; }
   .bubble-own { @apply bg-accent text-white; }
@@ -198,3 +198,10 @@ tr.row-empty td::before { content: '\ebf8'; font-family: boxicons !important; di
   .skeleton::after, .toast-life { display: none; }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Akzentfarbe als Text auf hellem, getöntem Grund: leicht abgedunkelt, damit der Kontrast reicht. */
+:where(html:not(.dark)) .text-accent, :where(html:not(.dark)) .sm\:text-accent.sm\:text-accent { color: color-mix(in srgb, rgb(var(--accent)) 82%, #000); }
+:where(html.dark) .text-accent, :where(html.dark) .sm\:text-accent.sm\:text-accent { color: color-mix(in srgb, rgb(var(--accent)) 60%, #fff); }
+.dark .vl-mark, .dark .pw-rules, .dark .pw-eye { color: #94a3b8; }
+.dark .vl-mark strong { color: color-mix(in srgb, rgb(var(--accent)) 60%, #fff); }
+:where(html.dark) .text-slate-500 { color: #949cab; }

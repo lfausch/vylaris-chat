@@ -46,7 +46,7 @@ $spark = static function (string $title, array $vals, array $days, string $icon)
           <rect x="<?= round($i * $bw + 2, 1) ?>" y="<?= round($h - $bh, 1) ?>" width="<?= round($bw - 4, 1) ?>" height="<?= round($bh, 1) ?>" rx="2" fill="currentColor" opacity="<?= $v > 0 ? ($i === $n - 1 ? '1' : '.65') : '.2' ?>"><title><?= e(date('d.m.', strtotime($days[$i]))) ?>: <?= (int) $v ?></title></rect>
         <?php endforeach; ?>
       </svg>
-      <div class="mt-1 flex justify-between text-[11px] text-slate-400"><span><?= e(date('d.m.', strtotime($days[0]))) ?></span><span>heute</span></div>
+      <div class="mt-1 flex justify-between text-[11px] text-slate-500 dark:text-neutral-400"><span><?= e(date('d.m.', strtotime($days[0]))) ?></span><span>heute</span></div>
     </div>
 <?php };
 ?>

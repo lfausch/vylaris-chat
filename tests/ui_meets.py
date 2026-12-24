@@ -1,4 +1,7 @@
-"""UI-Smoketest 1.15.0 (Videokonferenzen) mit Chromium/Playwright. Voraussetzung: Dev-Server :8080, Mock :8093, Konten anna/bob."""
+"""UI-Smoketest 1.15.0 (Videokonferenzen) mit Chromium/Playwright. Voraussetzung: Dev-Server :8080, Mock :8093, Konten anna/bob,
+
+'meets' => ['api_base' => 'http://127.0.0.1:8093/api/meets/v1', 'embed_origin' => 'http://127.0.0.1:8093'] in config.php
+(api_base inklusive Pfad) und eingeschaltete Videokonferenzen mit dem Testschlüssel aus tests/mock/meets_mock.py."""
 import subprocess, sys, time, json, urllib.request
 from playwright.sync_api import sync_playwright
 def sql(q): return subprocess.run(['mysql','-N','-B','messenger_test','-e',q],capture_output=True,text=True).stdout.strip()

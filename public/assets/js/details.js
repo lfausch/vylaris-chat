@@ -124,7 +124,7 @@ function renderMembers(pane, c, d, canMod, myRole) {
       h('button', { class: 'flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => profileDialog(mine ? { ...store.me, presence: 'online', last_seen_at: null } : u) },
         userAvatar(mine ? { ...store.me, presence: 'online' } : u, 'md', true),
         h('span', { class: 'min-w-0 flex-1' },
-          h('span', { class: 'block truncate text-sm font-medium' }, u.display_name, mine ? h('span', { class: 'ml-1 text-xs font-normal text-slate-400' }, '(du)') : null),
+          h('span', { class: 'block truncate text-sm font-medium' }, u.display_name, mine ? h('span', { class: 'ml-1 text-xs font-normal text-slate-500 dark:text-neutral-400' }, '(du)') : null),
           h('span', { class: 'block truncate text-xs text-slate-500 dark:text-neutral-400' }, u.status_message || `@${u.username}`)),
         u.member_role !== 'member' ? h('span', { class: `shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${u.member_role === 'admin' ? 'bg-accent/15 text-accent' : 'bg-slate-200 text-slate-600 dark:bg-neutral-700 dark:text-neutral-300'}` }, ROLE_LABEL[u.member_role]) : null),
       canManage ? h('button', { class: 'btn-icon h-8 w-8 text-lg', 'aria-label': `Optionen für ${u.display_name}`, onclick: (e) => memberMenu(e.currentTarget, c, u, myRole) }, icon('dots-vertical-rounded')) : null));
@@ -252,7 +252,7 @@ function renderFiles(pane, d) {
     ul.append(h('li', {}, h('a', { href: url(`files/${f.id}?download=1`), download: f.name, class: 'flex items-center gap-3 rounded-xl px-2.5 py-2 hover:bg-slate-100 dark:hover:bg-neutral-800' },
       h('span', { class: 'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-xl text-slate-500 dark:bg-neutral-800' }, icon('file')),
       h('span', { class: 'min-w-0 flex-1' }, h('span', { class: 'block truncate text-sm font-medium' }, f.name), h('span', { class: 'block text-xs text-slate-500 dark:text-neutral-400' }, `${humanSize(f.size)} · ${fullDate(f.created_at)}`)),
-      icon('download', 'text-lg text-slate-400'))));
+      icon('download', 'text-lg text-slate-500 dark:text-neutral-400'))));
   }
   pane.append(ul);
 }

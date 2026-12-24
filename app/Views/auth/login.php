@@ -27,7 +27,7 @@
 </form>
 
 <?php if (\App\Services\Oidc::enabled()): ?>
-  <div class="my-5 flex items-center gap-3 text-xs text-slate-400"><span class="h-px flex-1 bg-slate-200 dark:bg-neutral-700"></span>oder<span class="h-px flex-1 bg-slate-200 dark:bg-neutral-700"></span></div>
+  <div class="my-5 flex items-center gap-3 text-xs text-slate-500 dark:text-neutral-400"><span class="h-px flex-1 bg-slate-200 dark:bg-neutral-700"></span>oder<span class="h-px flex-1 bg-slate-200 dark:bg-neutral-700"></span></div>
   <a class="btn btn-secondary w-full" href="<?= e(url('login/sso' . (!empty($next) ? '?next=' . rawurlencode($next) : ''))) ?>"><i class="bx bx-log-in-circle text-lg" aria-hidden="true"></i><?= e(\App\Services\Settings::get('oidc_button') ?: 'Mit Firmenkonto anmelden') ?></a>
 <?php endif; ?>
 

@@ -40,7 +40,7 @@ export function initSidebar(container) {
   el.filterBtn = h('button', { class: 'btn-icon absolute right-1 top-1/2 h-8 w-8 -translate-y-1/2 text-lg', 'aria-label': 'Suchfilter', 'aria-expanded': 'false', title: 'Suchfilter', onclick: toggleFilters }, icon('filter-alt'));
   el.filters = h('div', { class: 'sb-hide hidden space-y-2 px-3 pb-2' });
   el.searchBox = h('div', { class: 'sb-hide shrink-0 px-3 pb-2' },
-    h('div', { class: 'relative' }, icon('search', 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400'), el.input, el.filterBtn));
+    h('div', { class: 'relative' }, icon('search', 'pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-500 dark:text-neutral-400'), el.input, el.filterBtn));
 
   el.tabs = h('div', { class: 'sb-hide shrink-0 px-3 pb-2', role: 'tablist', 'aria-label': 'Bereiche' });
   el.list = h('div', { class: 'scroll-thin min-h-0 flex-1 overflow-y-auto overscroll-contain', id: 'conversation-list', tabindex: '-1' });
@@ -192,10 +192,10 @@ function convItem(c) {
   h('div', { class: 'sb-hide min-w-0 flex-1' },
     h('div', { class: 'flex items-baseline justify-between gap-2' },
       h('span', { class: `truncate text-[14.5px] ${unread ? 'font-semibold text-slate-900 dark:text-white' : 'font-medium'}` }, c.name),
-      h('span', { class: `shrink-0 text-[11px] group-hover:invisible ${unread && !isMuted(c) ? 'font-semibold text-accent' : 'text-slate-400'}` }, c.last_message ? listTime(c.last_message_at) : '')),
+      h('span', { class: `shrink-0 text-[11px] group-hover:invisible ${unread && !isMuted(c) ? 'font-semibold text-accent' : 'text-slate-500 dark:text-neutral-400'}` }, c.last_message ? listTime(c.last_message_at) : '')),
     h('div', { class: 'mt-0.5 flex items-center justify-between gap-2' },
       h('span', { class: `truncate text-[13px] ${unread ? 'text-slate-800 dark:text-neutral-200' : 'text-slate-500 dark:text-neutral-400'}` }, preview(c)),
-      h('span', { class: 'flex shrink-0 items-center gap-1 text-slate-400' },
+      h('span', { class: 'flex shrink-0 items-center gap-1 text-slate-500 dark:text-neutral-400' },
         c.unread_mentions > 0 ? h('span', { class: 'flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-amber-950', title: 'Du wurdest erwähnt', 'aria-label': 'Erwähnung' }, icon('at', 'text-xs')) : null,
         isMuted(c) ? h('span', { title: `Stumm ${mutedSuffix(c)}`.trim(), class: 'inline-flex' }, icon('bell-off', 'text-sm')) : null,
         c.pinned ? icon('pin', 'text-sm') : null,
@@ -241,7 +241,7 @@ const retry = (run) => h('button', { class: 'btn btn-secondary btn-sm mt-2', onc
 
 function empty(iconName, title, text, action) {
   return h('div', { class: 'flex flex-col items-center gap-2 px-6 py-12 text-center' },
-    h('span', { class: 'flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl text-slate-400 dark:bg-neutral-800' }, icon(iconName)),
+    h('span', { class: 'flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl text-slate-500 dark:text-neutral-400 dark:bg-neutral-800' }, icon(iconName)),
     h('p', { class: 'text-sm font-semibold' }, title), h('p', { class: 'text-sm text-slate-500 dark:text-neutral-400' }, text), action);
 }
 
@@ -256,7 +256,7 @@ export function renderList() {
   const items = store.showArchive ? archived : store.sorted({ archived: false, type });
   const box = h('div', { class: 'space-y-0.5 px-2 pb-3' });
   if (store.showArchive) {
-    box.append(h('button', { class: 'mb-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium text-accent hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => { store.showArchive = false; renderList(); } }, icon('chevron-left', 'text-lg'), 'Zurück', h('span', { class: 'ml-auto text-xs text-slate-400' }, 'Archiv')));
+    box.append(h('button', { class: 'mb-1 flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-sm font-medium text-accent hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => { store.showArchive = false; renderList(); } }, icon('chevron-left', 'text-lg'), 'Zurück', h('span', { class: 'ml-auto text-xs text-slate-500 dark:text-neutral-400' }, 'Archiv')));
   }
   if (!items.length) {
     box.append(store.showArchive
@@ -299,7 +299,7 @@ async function renderContacts() {
   let letter = '';
   for (const u of contacts.items) {
     const l = (u.display_name[0] || '#').toUpperCase();
-    if (l !== letter) { letter = l; box.append(h('p', { class: 'px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400' }, letter)); }
+    if (l !== letter) { letter = l; box.append(h('p', { class: 'px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400' }, letter)); }
     box.append(h('div', { class: 'group flex items-center gap-1' },
       h('button', {
         class: 'flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-100 dark:hover:bg-neutral-800',
@@ -420,7 +420,7 @@ async function runSearch() {
   const total = res.users.length + res.conversations.length + res.messages.length + res.files.length;
   if (!total) { el.list.append(empty('search-alt', 'Keine Treffer', 'Versuche einen anderen Suchbegriff oder lockere die Filter.')); return; }
   const box = h('div', { class: 'space-y-0.5 px-2 pb-3' });
-  const section = (title) => box.append(h('h3', { class: 'px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-400' }, title));
+  const section = (title) => box.append(h('h3', { class: 'px-2.5 pb-1 pt-3 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400' }, title));
   if (res.users.length) {
     section('Personen');
     for (const u of res.users) box.append(h('button', { class: 'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => openDirect(u) },
@@ -438,7 +438,7 @@ async function runSearch() {
     section('Nachrichten');
     for (const m of res.messages) {
       box.append(h('button', { class: 'block w-full rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => openFromSearch(m.conversation_id, m.id) },
-        h('span', { class: 'flex items-baseline justify-between gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, m.conversation_name), h('span', { class: 'shrink-0 text-[11px] text-slate-400' }, listTime(m.created_at))),
+        h('span', { class: 'flex items-baseline justify-between gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, m.conversation_name), h('span', { class: 'shrink-0 text-[11px] text-slate-500 dark:text-neutral-400' }, listTime(m.created_at))),
         h('span', { class: 'block truncate text-xs font-medium text-accent' }, m.sender_name),
         h('span', { class: 'line-clamp-2 break-words text-[13px] text-slate-600 dark:text-neutral-300' }, highlight(m.snippet, q))));
     }
@@ -466,7 +466,7 @@ async function runSearch() {
       section('Verschlüsselte Nachrichten (geladene Verläufe)');
       for (const m of hits.slice(0, 10)) {
         box.append(h('button', { class: 'block w-full rounded-xl px-2.5 py-2 text-left hover:bg-slate-100 dark:hover:bg-neutral-800', onclick: () => openFromSearch(m.conversation_id, m.id) },
-          h('span', { class: 'flex items-baseline justify-between gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, store.conv(m.conversation_id)?.name || 'Unterhaltung'), h('span', { class: 'shrink-0 text-[11px] text-slate-400' }, listTime(m.created_at))),
+          h('span', { class: 'flex items-baseline justify-between gap-2' }, h('span', { class: 'truncate text-sm font-medium' }, store.conv(m.conversation_id)?.name || 'Unterhaltung'), h('span', { class: 'shrink-0 text-[11px] text-slate-500 dark:text-neutral-400' }, listTime(m.created_at))),
           h('span', { class: 'block truncate text-xs font-medium text-accent' }, m.sender?.display_name || ''),
           h('span', { class: 'line-clamp-2 break-words text-[13px] text-slate-600 dark:text-neutral-300' }, highlight(m.body.slice(0, 200), q))));
       }

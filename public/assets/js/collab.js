@@ -323,7 +323,7 @@ function threadBubble(m, { root = false } = {}) {
     h('div', { class: 'min-w-0 flex-1' },
       h('div', { class: 'flex items-baseline gap-2' },
         h('span', { class: 'truncate text-sm font-semibold' }, own ? 'Du' : (m.sender?.display_name || 'Unbekannt')),
-        h('time', { class: 'shrink-0 text-[11px] text-slate-400', title: fullDate(m.created_at) }, `${dayLabel(m.created_at)}, ${timeOf(m.created_at)}`)),
+        h('time', { class: 'shrink-0 text-[11px] text-slate-500 dark:text-neutral-400', title: fullDate(m.created_at) }, `${dayLabel(m.created_at)}, ${timeOf(m.created_at)}`)),
       body, reacts));
 }
 
@@ -341,7 +341,7 @@ function renderThread(scroll = false) {
     return;
   }
   list.append(threadBubble(thread.root, { root: true }),
-    h('div', { class: 'my-3 flex items-center gap-3 text-xs text-slate-400' }, h('span', { class: 'h-px flex-1 bg-slate-200 dark:bg-neutral-700' }),
+    h('div', { class: 'my-3 flex items-center gap-3 text-xs text-slate-500 dark:text-neutral-400' }, h('span', { class: 'h-px flex-1 bg-slate-200 dark:bg-neutral-700' }),
       thread.replies.length ? `${thread.replies.length} ${thread.replies.length === 1 ? 'Antwort' : 'Antworten'}` : 'Noch keine Antworten', h('span', { class: 'h-px flex-1 bg-slate-200 dark:bg-neutral-700' })));
   for (const r of thread.replies) list.append(threadBubble(r));
   thread.input = h('textarea', {

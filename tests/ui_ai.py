@@ -38,7 +38,7 @@ with sync_playwright() as p:
     chk('Keine «null»-Texte in der Kopfzeile', 'null' not in pg.locator('header').first.inner_text().lower())
     pg.screenshot(path='/tmp/ai/ui_chat.png')
     # Details: Kontext
-    pg.click('button[aria-label="Unterhaltungsdetails anzeigen"]'); pg.wait_for_selector('#ai-ctx')
+    pg.click('button:has-text("Unterhaltungsdetails anzeigen")'); pg.wait_for_selector('#ai-ctx')
     chk('Kontext-Auswahl mit drei Stufen', pg.locator('#ai-ctx option').count() == 3)
     pg.select_option('#ai-ctx', 'full'); pg.wait_for_timeout(700)
     chk('Kontext gespeichert', sql("select ai_context from conversations where id=(select max(c.id) from conversations c join conversation_members m on m.conversation_id=c.id join users u on u.id=m.user_id where u.is_bot=1 and c.type='direct')") == 'full')

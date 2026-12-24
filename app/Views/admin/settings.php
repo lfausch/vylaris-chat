@@ -5,7 +5,7 @@ $box = 'h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent';
 <div class="space-y-6">
 
 <div class="relative">
-  <i class="bx bx-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-400" aria-hidden="true"></i>
+  <i class="bx bx-search pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-lg text-slate-500 dark:text-neutral-400" aria-hidden="true"></i>
   <input id="settings-search" type="search" class="input pl-10" placeholder="Einstellungen durchsuchen …" aria-label="Einstellungen durchsuchen" autocomplete="off">
 </div>
 <p id="settings-empty" data-app="skip" class="card p-5 text-sm text-slate-500 dark:text-neutral-400" hidden>Keine Einstellung gefunden.</p>

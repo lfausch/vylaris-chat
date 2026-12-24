@@ -67,9 +67,9 @@ foreach (Changelog::entries() as $en) {
       <span>Update auf <?= e($ver($st['tag'], $st['latest'])) ?></span> <?= $badge($st['latest_pre'] || $isBeta($st['tag'])) ?>
     </h2>
     <p class="mt-1 flex flex-wrap items-center gap-x-2 text-sm text-slate-600 dark:text-neutral-300">
-      <code><?= e($ver($instTag, $st['installed'])) ?></code><i class="bx bx-right-arrow-alt text-lg text-slate-400" aria-hidden="true"></i><code><?= e($ver($st['tag'], $st['latest'])) ?></code>
-      <?php if ($st['latest_date'] !== ''): ?><span class="text-slate-400">·</span><span><?= e($day($st['latest_date'])) ?></span><?php endif; ?>
-      <?php if ($st['latest_url'] !== ''): ?><span class="text-slate-400">·</span><a class="inline-flex items-center gap-1 text-accent hover:underline" href="<?= e($st['latest_url']) ?>" target="_blank" rel="noopener noreferrer">Auf GitHub ansehen<i class="bx bx-link-external text-sm" aria-hidden="true"></i></a><?php endif; ?>
+      <code><?= e($ver($instTag, $st['installed'])) ?></code><i class="bx bx-right-arrow-alt text-lg text-slate-500 dark:text-neutral-400" aria-hidden="true"></i><code><?= e($ver($st['tag'], $st['latest'])) ?></code>
+      <?php if ($st['latest_date'] !== ''): ?><span class="text-slate-500 dark:text-neutral-400">·</span><span><?= e($day($st['latest_date'])) ?></span><?php endif; ?>
+      <?php if ($st['latest_url'] !== ''): ?><span class="text-slate-500 dark:text-neutral-400">·</span><a class="inline-flex items-center gap-1 text-accent hover:underline" href="<?= e($st['latest_url']) ?>" target="_blank" rel="noopener noreferrer">Auf GitHub ansehen<i class="bx bx-link-external text-sm" aria-hidden="true"></i></a><?php endif; ?>
     </p>
   </div>
   <div class="px-5 py-5 sm:px-6">
@@ -111,7 +111,7 @@ foreach (Changelog::entries() as $en) {
     <?php foreach ($st['releases'] as $i => $rel): $isInst = $instTag !== '' && ltrim($instTag, 'vV') === ltrim($rel['tag'], 'vV'); $newer = $instTag !== '' && version_compare(ltrim($rel['tag'], 'vV'), ltrim($instTag, 'vV'), '>'); ?>
       <li><details class="group rounded-xl border border-slate-200 dark:border-neutral-800" <?= $i === 0 ? 'open' : '' ?>>
         <summary class="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-4 py-3 hover:bg-slate-50 dark:hover:bg-neutral-800/50">
-          <i class="bx bx-chevron-right text-lg text-slate-400 group-open:rotate-90" aria-hidden="true"></i>
+          <i class="bx bx-chevron-right text-lg text-slate-500 dark:text-neutral-400 group-open:rotate-90" aria-hidden="true"></i>
           <span class="font-semibold"><?= e($rel['tag']) ?></span><?= $badge($rel['pre'] || $isBeta($rel['tag'])) ?>
           <?php if ($isInst): ?><span class="rounded-full bg-accent/10 px-2 py-0.5 text-[11px] font-semibold text-accent">Installiert</span><?php elseif ($newer): ?><span class="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">Neu</span><?php endif; ?>
           <span class="ml-auto text-xs text-slate-500 dark:text-neutral-400"><?= e($day($rel['date'])) ?></span>
@@ -144,7 +144,7 @@ foreach (Changelog::entries() as $en) {
         <label class="relative block cursor-pointer">
           <input type="radio" name="channel" value="<?= $val ?>" <?= $st['update_channel'] === $val ? 'checked' : '' ?> class="peer sr-only">
           <span class="flex h-full items-start gap-3 rounded-xl border border-slate-200 p-4 hover:border-slate-300 peer-checked:border-accent peer-checked:bg-accent/5 peer-focus-visible:ring-2 peer-focus-visible:ring-accent peer-checked:[&_i]:text-accent dark:border-neutral-700 dark:hover:border-neutral-600">
-            <i class="bx bx-<?= $ic ?> mt-0.5 text-2xl text-slate-400" aria-hidden="true"></i>
+            <i class="bx bx-<?= $ic ?> mt-0.5 text-2xl text-slate-500 dark:text-neutral-400" aria-hidden="true"></i>
             <span><span class="block text-sm font-semibold"><?= $lbl ?></span><span class="mt-0.5 block text-xs text-slate-500 dark:text-neutral-400"><?= $desc ?></span></span>
           </span>
         </label>

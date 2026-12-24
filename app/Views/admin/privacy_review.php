@@ -42,7 +42,7 @@ $pct = $check['total'] ? (int) round($check['done'] / $check['total'] * 100) : 0
             <?php if ($it['auto']): ?><p class="font-medium"><?= e($it['title']) ?> <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-500 dark:bg-neutral-800">automatisch</span></p>
             <?php else: ?><label for="ck-<?= e($it['id']) ?>" class="font-medium"><?= e($it['title']) ?></label><?php endif; ?>
             <?php if ($it['hint']): ?><p class="text-xs text-slate-500 dark:text-neutral-400"><?= e($it['hint']) ?></p><?php endif; ?>
-            <?php if ($it['by']): ?><p class="text-xs text-slate-400">bestätigt von <?= e($it['by']) ?> am <?= e(date('d.m.Y', strtotime($it['at']))) ?></p><?php endif; ?>
+            <?php if ($it['by']): ?><p class="text-xs text-slate-500 dark:text-neutral-400">bestätigt von <?= e($it['by']) ?> am <?= e(date('d.m.Y', strtotime($it['at']))) ?></p><?php endif; ?>
           </div>
         </li>
       <?php endforeach; ?>

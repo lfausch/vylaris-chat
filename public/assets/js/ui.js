@@ -212,7 +212,7 @@ export function emojiPicker(anchor, onPick) {
   const grid = h('div', { class: 'scroll-thin max-h-64 w-72 overflow-y-auto p-2', role: 'listbox' });
   const groups = { ...(recentEmojis().length ? { 'Zuletzt verwendet': recentEmojis().join(' ') } : {}), ...EMOJI };
   for (const [group, chars] of Object.entries(groups)) {
-    grid.append(h('div', { class: 'px-1 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400' }, group));
+    grid.append(h('div', { class: 'px-1 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-neutral-400' }, group));
     const row = h('div', { class: 'grid grid-cols-8 gap-0.5' });
     for (const ch of chars.split(' ')) {
       row.append(h('button', { class: 'flex h-8 w-8 items-center justify-center rounded-lg text-xl transition hover:bg-slate-100 dark:hover:bg-neutral-700', 'aria-label': ch, onclick: () => { closeMenu(); pushRecentEmoji(ch); onPick(ch); } }, ch));

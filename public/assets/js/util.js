@@ -143,7 +143,7 @@ export function throttle(fn, ms) {
 
 // ------------------------------------------------------------------ Avatare
 
-const COLORS = ['bg-rose-500', 'bg-orange-500', 'bg-amber-500', 'bg-emerald-500', 'bg-teal-500', 'bg-sky-500', 'bg-indigo-500', 'bg-violet-500', 'bg-fuchsia-500', 'bg-pink-500'];
+const COLORS = ['bg-rose-700', 'bg-orange-700', 'bg-amber-700', 'bg-emerald-700', 'bg-teal-700', 'bg-sky-700', 'bg-indigo-700', 'bg-violet-700', 'bg-fuchsia-700', 'bg-pink-700'];
 const SIZES = {
   xs: 'h-6 w-6 text-[10px]',
   sm: 'h-8 w-8 text-xs',

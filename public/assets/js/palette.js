@@ -22,7 +22,7 @@ export function openPalette({ actions, openConversation, openDirect, searchMessa
   });
   const list = h('ul', { id: 'palette-list', role: 'listbox', class: 'scroll-thin max-h-[50vh] overflow-y-auto p-2' });
   const box = h('div', { class: 'w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-pop ring-1 ring-slate-200 dark:bg-neutral-900 dark:ring-neutral-700', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Befehlsleiste' },
-    h('div', { class: 'flex items-center gap-2 border-b border-slate-200 px-4 dark:border-neutral-800' }, icon('search', 'text-xl text-slate-400'), input, h('kbd', { class: 'kbd' }, 'Esc')),
+    h('div', { class: 'flex items-center gap-2 border-b border-slate-200 px-4 dark:border-neutral-800' }, icon('search', 'text-xl text-slate-500 dark:text-neutral-400'), input, h('kbd', { class: 'kbd' }, 'Esc')),
     list,
     h('div', { class: 'flex items-center gap-4 border-t border-slate-200 px-4 py-2 text-[11px] text-slate-500 dark:border-neutral-800 dark:text-neutral-400' },
       h('span', {}, h('kbd', { class: 'kbd' }, '↑↓'), ' wählen'), h('span', {}, h('kbd', { class: 'kbd' }, 'Enter'), ' öffnen'), h('span', { class: 'ml-auto' }, 'Tipp: „>“ zeigt nur Aktionen')));
@@ -39,12 +39,12 @@ export function openPalette({ actions, openConversation, openDirect, searchMessa
     if (!items.length) { list.append(h('li', { class: 'px-3 py-6 text-center text-sm text-slate-500' }, 'Keine Treffer')); return; }
     let group = '';
     items.forEach((it, i) => {
-      if (it.group !== group) { group = it.group; list.append(h('li', { role: 'presentation', class: 'px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400' }, group)); }
+      if (it.group !== group) { group = it.group; list.append(h('li', { role: 'presentation', class: 'px-3 pb-1 pt-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-neutral-400' }, group)); }
       list.append(h('li', {
         role: 'option', id: `pal-${i}`, 'aria-selected': String(i === idx), dataset: { palette: it.group },
         class: `flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-sm ${i === idx ? 'bg-accent/10 text-slate-900 dark:text-white' : 'hover:bg-slate-100 dark:hover:bg-neutral-800'}`,
         onmousemove: () => { if (idx !== i) { idx = i; mark(); } }, onclick: () => run(it),
-      }, it.lead, h('span', { class: 'min-w-0 flex-1 truncate' }, it.label), it.hint ? h('span', { class: 'shrink-0 text-xs text-slate-400' }, it.hint) : null));
+      }, it.lead, h('span', { class: 'min-w-0 flex-1 truncate' }, it.label), it.hint ? h('span', { class: 'shrink-0 text-xs text-slate-500 dark:text-neutral-400' }, it.hint) : null));
     });
     input.setAttribute('aria-activedescendant', `pal-${idx}`);
   };

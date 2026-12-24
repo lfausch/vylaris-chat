@@ -31,7 +31,7 @@ $last = (int) $s['backup_last_at'];
   <ul class="divide-y divide-slate-100 dark:divide-neutral-800">
     <?php foreach ($files as $f): ?>
       <li class="flex flex-wrap items-center gap-3 py-3">
-        <i class="bx bx-archive text-2xl text-slate-400" aria-hidden="true"></i>
+        <i class="bx bx-archive text-2xl text-slate-500 dark:text-neutral-400" aria-hidden="true"></i>
         <div class="min-w-0 flex-1"><p class="truncate text-sm font-medium"><?= e($f['name']) ?></p><p class="text-xs text-slate-500 dark:text-neutral-400"><?= e(local_dt(gmdate('Y-m-d H:i:s', $f['created']), 'd.m.Y H:i')) ?> · <?= e($sz($f['size'])) ?></p></div>
         <form method="post" action="<?= e(url('admin/backup/' . $f['name'] . '/verify')) ?>" class="flex items-center gap-2"><?= Csrf::field() ?>
           <input name="passphrase" type="password" class="input !w-36 !py-1 text-xs" placeholder="Passphrase" aria-label="Passphrase (falls verschlüsselt)" autocomplete="off">

@@ -5,7 +5,7 @@ $badge = [
     'pass' => ['bxs-check-circle text-emerald-500', 'Bestanden'],
     'fail' => ['bxs-x-circle text-red-500', 'Fehlgeschlagen'],
     'warn' => ['bxs-error text-amber-500', 'Hinweis'],
-    'skip' => ['bx-minus-circle text-slate-400', 'Übersprungen'],
+    'skip' => ['bx-minus-circle text-slate-500 dark:text-neutral-400', 'Übersprungen'],
 ];
 $filters = ['issues' => 'Nur Probleme', 'all' => 'Alle Tests'];
 ?>
@@ -46,7 +46,7 @@ $filters = ['issues' => 'Nur Probleme', 'all' => 'Alle Tests'];
                 <i class="bx <?= e($ic) ?> mt-0.5 text-xl" aria-hidden="true"></i><span class="sr-only"><?= e($lab) ?>:</span>
                 <span class="min-w-0 flex-1"><span class="font-medium"><?= e($t['name']) ?></span>
                   <?php if ($t['detail'] !== ''): ?><span class="block break-words text-xs <?= $t['status'] === 'fail' ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-neutral-400' ?>"><?= e($t['detail']) ?></span><?php endif; ?></span>
-                <span class="shrink-0 text-xs text-slate-400"><?= (int) $t['ms'] ?> ms</span>
+                <span class="shrink-0 text-xs text-slate-500 dark:text-neutral-400"><?= (int) $t['ms'] ?> ms</span>
               </li>
             <?php endforeach; ?>
           </ul>
