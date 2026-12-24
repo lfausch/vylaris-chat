@@ -485,7 +485,7 @@ impl Worker {
                     check(&mut p, "notify_browser", "Benachrichtigungen im Browser", st["notify_browser"] == true);
                     check(&mut p, "notify_email_mentions", "E-Mail bei Erwähnungen", st["notify_email_mentions"] == true);
                     check(&mut p, "notify_email_direct", "E-Mail bei Direktnachrichten", st["notify_email_direct"] == true);
-                    check(&mut p, "notify_sound", "Ton bei neuen Nachrichten", st["notify_sound"] != false);
+                    check(&mut p, "notify_sound", "Ton bei neuen Nachrichten", st["notify_sound"] == true);
                     p.button("Speichern", "n:save-settings", false);
                     }
                     "privacy" => {
@@ -1141,7 +1141,7 @@ impl Worker {
         let theme = s(&settings["theme"]);
         let accent = s(&settings["accent_color"]);
         self.enter_sends = settings["enter_sends"] != false;
-        self.sound = settings["notify_sound"] != false;
+        self.sound = settings["notify_sound"] == true;
         let enter = self.enter_sends;
         ui(&self.win, move |w| {
             let dark = match theme.as_str() {

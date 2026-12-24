@@ -29,6 +29,7 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
 
+    platform::register_notifications();
     let app = AppWindow::new()?;
     app.set_version(env!("CHAT_VERSION").into());
     app.set_server(vylaris_common::load_server().unwrap_or_default().into());

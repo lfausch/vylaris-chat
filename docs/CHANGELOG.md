@@ -2,6 +2,8 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Benachrichtigungen sind opt-in: Desktop-Meldungen, Ton und E-Mail sind für neue Benutzer bzw. neue Installationen aus.
+- Windows: Mitteilungen erscheinen unter «VylarisChat» statt «Windows PowerShell».
 - Desktop: Umfragen als Karte mit Balken und Abstimmen per Klick, Symbole in den Menüs, Avatare in denselben Farben wie im Web.
 - Barrierefreiheit: Kontraste, Beschriftungen und Überschriften nach automatischer Prüfung (hell und dunkel).
 - Fehlerzustände mit «Erneut versuchen» in Dialogen, Seitenleisten und Desktop-App.

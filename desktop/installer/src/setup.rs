@@ -122,6 +122,7 @@ pub fn uninstall(delete_data: bool) -> io::Result<()> {
         let _ = run.delete_value(common::APP_NAME);
     }
     let _ = hkcu.delete_subkey_all(UNINSTALL_KEY);
+    let _ = hkcu.delete_subkey_all(r"Software\Classes\AppUserModelId\Vylaris.VylarisChat");
     let dir = common::install_dir();
     let _ = std::fs::remove_file(dir.join(common::APP_EXE));
     // Zwischendateien des Auto-Updates und Reste früherer Versionen.

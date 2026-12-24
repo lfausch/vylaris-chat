@@ -37,7 +37,7 @@ final class Notifications
         $members = Database::all(
             'SELECT cm.id AS member_row, cm.user_id, cm.muted, cm.last_viewed_at, cm.last_emailed_at,
                     u.email, u.display_name, u.processing_restricted_at, u.last_seen_at, u.last_active_at, u.last_visible_at, u.presence_pref,
-                    COALESCE(s.notify_email_direct, 1) AS notify_email_direct, COALESCE(s.notify_email_mentions, 1) AS notify_email_mentions
+                    COALESCE(s.notify_email_direct, 0) AS notify_email_direct, COALESCE(s.notify_email_mentions, 0) AS notify_email_mentions
              FROM conversation_members cm
              JOIN users u ON u.id = cm.user_id
              LEFT JOIN user_settings s ON s.user_id = u.id

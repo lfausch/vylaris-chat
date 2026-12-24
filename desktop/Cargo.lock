@@ -6093,6 +6093,7 @@ dependencies = [
  "vylaris-common",
  "vylaris-core",
  "windows-sys 0.59.0",
+ "winreg",
  "winresource",
 ]
 

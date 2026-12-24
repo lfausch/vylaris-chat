@@ -74,6 +74,27 @@ pub fn handle_install_args(_: &[String]) -> bool {
     false
 }
 
+/// Kennung, unter der Windows die Mitteilungen der App führt.
+#[cfg(windows)]
+pub const APP_ID: &str = "Vylaris.VylarisChat";
+
+/// Meldet Name und Symbol der App bei Windows an (auch für die portable Fassung ohne Installer).
+#[cfg(windows)]
+pub fn register_notifications() {
+    let dir = vylaris_common::config_dir();
+    let icon = dir.join("notify.png");
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::write(&icon, include_bytes!("../../../public/assets/icons/icon-192.png"));
+    let hkcu = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+    if let Ok((key, _)) = hkcu.create_subkey(format!(r"Software\Classes\AppUserModelId\{APP_ID}")) {
+        let _ = key.set_value("DisplayName", &"VylarisChat");
+        let _ = key.set_value("IconUri", &icon.to_string_lossy().to_string());
+    }
+}
+
+#[cfg(not(windows))]
+pub fn register_notifications() {}
+
 /// Folgt das System dem dunklen Farbschema?
 pub fn system_dark() -> bool {
     #[cfg(windows)]

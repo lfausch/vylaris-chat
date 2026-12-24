@@ -77,11 +77,11 @@ impl Settings {
     }
     fn load() -> Self {
         let v: Value = std::fs::read_to_string(Self::file()).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-        Self { beta: v["beta"] == true, auto_update: v["auto_update"] != false, notify: v["notify"] != false, start_hidden: v["start_hidden"] == true, tour_done: v["tour_done"] == true }
+        Self { beta: v["beta"] == true, auto_update: v["auto_update"] != false, notify: v["notify_on"] == true, start_hidden: v["start_hidden"] == true, tour_done: v["tour_done"] == true }
     }
     pub fn save(self) {
         let _ = std::fs::create_dir_all(vylaris_common::config_dir());
-        let _ = std::fs::write(Self::file(), json!({ "beta": self.beta, "auto_update": self.auto_update, "notify": self.notify, "start_hidden": self.start_hidden, "tour_done": self.tour_done }).to_string());
+        let _ = std::fs::write(Self::file(), json!({ "beta": self.beta, "auto_update": self.auto_update, "notify_on": self.notify, "start_hidden": self.start_hidden, "tour_done": self.tour_done }).to_string());
     }
 }
 
@@ -192,7 +192,7 @@ pub fn spawn(win: Weak<AppWindow>, cancel_browser: Arc<AtomicBool>, rx: Receiver
             pictures: HashMap::new(),
             previews: HashMap::new(),
             enter_sends: true,
-            sound: true,
+            sound: false,
             draft: String::new(),
             draft_saved: String::new(),
             draft_changed: None,
@@ -313,6 +313,9 @@ impl Worker {
                 // Ohne Nachrichtentext: nichts Vertrauliches auf dem Sperrbildschirm.
                 let mut n = notify_rust::Notification::new();
                 n.appname("VylarisChat").summary("VylarisChat").body(&format!("Neue Nachricht: {}", c.name));
+                // Ohne eigene Kennung zeigt Windows die Meldung unter «Windows PowerShell» an.
+                #[cfg(windows)]
+                n.app_id(platform::APP_ID);
                 #[cfg(not(windows))]
                 if self.sound {
                     n.hint(notify_rust::Hint::SoundName("message-new-instant".into()));
