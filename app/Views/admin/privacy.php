@@ -54,7 +54,7 @@ $missing = trim((string) $s['privacy_controller']) === '' || trim((string) $s['p
               <?php if ($q['user_id']): ?>
                 <div class="flex flex-wrap gap-2">
                   <a class="btn btn-secondary btn-sm" href="<?= e(url('admin/users?edit=' . (int) $q['user_id'])) ?>"><i class="bx bx-user text-base" aria-hidden="true"></i>Person verwalten</a>
-                  <form method="post" action="<?= e(url('admin/users/' . (int) $q['user_id'] . '/export')) ?>"><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit"><i class="bx bx-download text-base" aria-hidden="true"></i>Datenauszug (Metadaten)</button></form>
+                  <form data-download method="post" action="<?= e(url('admin/users/' . (int) $q['user_id'] . '/export')) ?>"><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit"><i class="bx bx-download text-base" aria-hidden="true"></i>Datenauszug (Metadaten)</button></form>
                 </div>
               <?php endif; ?>
               <form method="post" action="<?= e(url('admin/privacy/requests/' . (int) $q['id'])) ?>" class="grid gap-3 sm:grid-cols-[12rem_1fr_auto] sm:items-end">

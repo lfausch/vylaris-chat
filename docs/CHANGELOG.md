@@ -2,6 +2,8 @@
 
 ## 2.5.0 – Ende-zu-Ende-Verschlüsselung
 
+- Bedienkomfort: Rückfrage vor heiklen Aktionen der Verwaltung, Ladezustand mit Schutz vor Doppelklick, Eingabeprüfung am Feld, Passwort anzeigen mit Anforderungsliste und Warnung bei ungespeicherten Änderungen.
+- Tabellen lassen sich sortieren und erscheinen auf dem Handy als Karten; verbesserte Fehlerseiten, Hinweise mit «Rückgängig», «Erneut versuchen» und eine Starthilfe «Erste Schritte».
 - Administration und Einstellungen öffnen sich als Pop-up über dem Messenger (Web und Desktop).
 - Einstellungen und Verwaltung neu gestaltet (Web und Desktop): Schalter statt Kontrollkästchen, Symbole, Karten und eine übersichtliche Einstellungsliste.
 - Neu: native Desktop-App für Windows (mit Installer) und Linux mit Ende-zu-Ende-Verschlüsselung, Dateien, Threads, Umfragen, Terminen und Benachrichtigungen (`desktop/`).

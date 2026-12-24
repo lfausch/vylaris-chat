@@ -37,11 +37,11 @@ $last = (int) $s['backup_last_at'];
           <input name="passphrase" type="password" class="input !w-36 !py-1 text-xs" placeholder="Passphrase" aria-label="Passphrase (falls verschlüsselt)" autocomplete="off">
           <button class="btn btn-secondary btn-sm" type="submit">Prüfen</button></form>
         <?php if ($webDownload): ?>
-        <form method="post" action="<?= e(url('admin/backup/' . $f['name'] . '/download')) ?>" class="flex items-center gap-2"><?= Csrf::field() ?>
+        <form data-download method="post" action="<?= e(url('admin/backup/' . $f['name'] . '/download')) ?>" class="flex items-center gap-2"><?= Csrf::field() ?>
           <input name="password" type="password" required class="input !w-36 !py-1 text-xs" placeholder="Dein Passwort" aria-label="Dein Passwort" autocomplete="current-password">
           <button class="btn btn-secondary btn-sm" type="submit">Download</button></form>
         <?php endif; ?>
-        <form method="post" action="<?= e(url('admin/backup/' . $f['name'] . '/delete')) ?>"><?= Csrf::field() ?><button class="btn btn-ghost btn-sm !text-red-600" type="submit">Löschen</button></form>
+        <form method="post" action="<?= e(url('admin/backup/' . $f['name'] . '/delete')) ?>"><?= Csrf::field() ?><button data-confirm="Diese Sicherung wird endgültig vom Server gelöscht." class="btn btn-ghost btn-sm !text-red-600" type="submit">Löschen</button></form>
       </li>
     <?php endforeach; ?>
   </ul>

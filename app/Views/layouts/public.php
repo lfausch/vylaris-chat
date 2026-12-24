@@ -10,11 +10,13 @@ $v = static fn (string $f): string => (string) @filemtime(ROOT_PATH . '/public/'
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" type="image/png" href="<?= e(url('assets/icons/icon-192.png')) ?>">
   <title><?= e($title ?? 'Datenschutz') ?> · <?= e($company) ?></title>
   <link rel="stylesheet" href="<?= e(url('assets/vendor/boxicons/css/boxicons.min.css')) ?>">
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($v('assets/css/app.css')) ?>">
   <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
+  <script src="<?= e(url('assets/js/enhance.js')) ?>?v=<?= e($v('assets/js/enhance.js')) ?>" defer></script>
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased dark:bg-neutral-950 dark:text-neutral-100">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2">Zum Inhalt springen</a>

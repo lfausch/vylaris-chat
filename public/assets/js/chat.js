@@ -1,6 +1,7 @@
 // Nachrichtenverlauf, Kopfzeile und Eingabefeld.
 
 import { api } from './api.js';
+import { startCard } from './start.js';
 import { store } from './store.js';
 import { renderRich, firstLink, linkCard } from './richtext.js';
 import {
@@ -35,6 +36,7 @@ export function initChat(container) {
       h('h2', { class: 'text-xl font-semibold tracking-tight' }, 'Wähle eine Unterhaltung'),
       h('p', { class: 'mt-1.5 max-w-xs text-sm text-slate-500 dark:text-neutral-400' }, 'Starte einen neuen Chat oder öffne eine bestehende Unterhaltung in der Seitenleiste.')),
     h('button', { class: 'btn btn-primary', hidden: store.me?.role === 'guest' || null, onclick: () => store.emit('new-chat') }, icon('plus', 'text-lg'), 'Neue Unterhaltung'),
+    startCard(),
     h('ul', { class: 'hidden w-64 space-y-2 text-left text-xs text-slate-500 lg:block dark:text-neutral-400' },
       hint(['Strg', 'K'], 'Befehle und Suche'), hint(['Strg', 'Alt', 'N'], 'Neue Unterhaltung'), hint(['Alt', '↑↓'], 'Chat wechseln')));
 
@@ -183,7 +185,10 @@ export async function setPref(c, prefs) {
     const res = await api.patch(`/api/conversations/${c.id}/prefs`, prefs);
     if (res.conversation) store.upsertConversation(res.conversation);
     store.emit('conversations');
-    if ('archived' in prefs) toast(prefs.archived ? 'Unterhaltung archiviert.' : 'Unterhaltung wiederhergestellt.', 'success', 2500);
+    if ('archived' in prefs) {
+      toast(prefs.archived ? 'Unterhaltung archiviert.' : 'Unterhaltung wiederhergestellt.', 'success', 2500,
+        prefs.archived ? { action: { label: 'Rückgängig', onClick: () => setPref(res.conversation || c, { archived: false }) } } : {});
+    }
     if ('muted' in prefs) toast(prefs.muted ? `Stummgeschaltet ${mutedSuffix(res.conversation || c)}`.trim() + '.' : 'Stummschaltung aufgehoben.', 'success', 2500);
     if ('archived' in prefs && prefs.archived && store.activeId === c.id) closeConversation();
   } catch (e) { toast(e.message, 'error'); }

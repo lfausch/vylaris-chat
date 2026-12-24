@@ -311,7 +311,7 @@ impl Parser {
                 b.value = v.attr("value").unwrap_or("").to_string();
                 b.label = text_of_button(e);
                 b.action = "submit".into();
-                b.danger = v.attr("class").is_some_and(|c| c.contains("btn-danger") || c.contains("text-red"));
+                b.danger = v.attr("data-confirm").is_some() || v.attr("class").is_some_and(|c| c.contains("btn-danger") || c.contains("text-red"));
             }
             _ => return,
         }

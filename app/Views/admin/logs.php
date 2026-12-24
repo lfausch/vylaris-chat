@@ -1,6 +1,6 @@
 <section class="card p-5" aria-labelledby="h-l">
   <h2 id="h-l" class="sr-only">Protokoll</h2>
-  <form method="get" class="mb-4 grid gap-3 sm:grid-cols-5" role="search">
+  <form method="get" class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]" role="search">
     <div><label class="label" for="f-a">Aktion beginnt mit</label><input id="f-a" name="action" class="input" placeholder="z. B. login" value="<?= e($action) ?>"></div>
     <div><label class="label" for="f-u">Benutzer</label><input id="f-u" name="user" class="input" placeholder="Name oder E-Mail" value="<?= e($who) ?>"></div>
     <div><label class="label" for="f-f">Von</label><input id="f-f" name="from" type="date" class="input" value="<?= e($from) ?>"></div>

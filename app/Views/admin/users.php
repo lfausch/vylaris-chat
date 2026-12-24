@@ -63,7 +63,13 @@ $stateOf = static function (array $u): array {
       <div class="flex flex-wrap gap-2">
         <?php
         $act = static function (int $id, string $action, string $label, string $icon, string $cls = 'btn-secondary') {
-            echo '<form method="post" action="' . e(url('admin/users/' . $id . '/action')) . '">' . Csrf::field() . '<input type="hidden" name="action" value="' . e($action) . '"><button class="btn ' . $cls . ' btn-sm" type="submit"><i class="bx bx-' . e($icon) . ' text-base" aria-hidden="true"></i>' . e($label) . '</button></form>';
+          $ask = [
+              'deactivate' => 'Das Konto wird gesperrt und alle Sitzungen enden. Du kannst es später wieder aktivieren.',
+              'reset_2fa' => 'Die Zwei-Faktor-Authentifizierung dieser Person wird entfernt. Sie muss sie neu einrichten.',
+              'revoke_sessions' => 'Die Person wird auf allen Geräten abgemeldet.',
+              'clear_profile' => 'Statusmeldung und Profilbild werden gelöscht und lassen sich nicht wiederherstellen.',
+          ][$action] ?? '';
+            echo '<form method="post" action="' . e(url('admin/users/' . $id . '/action')) . '">' . Csrf::field() . '<input type="hidden" name="action" value="' . e($action) . '"><button class="btn ' . $cls . ' btn-sm" type="submit"' . ($ask !== '' ? ' data-confirm="' . e($ask) . '"' : '') . '><i class="bx bx-' . e($icon) . ' text-base" aria-hidden="true"></i>' . e($label) . '</button></form>';
         };
         $eid = (int) $edit['id'];
         if ($mailOk) $act($eid, 'reset_password', 'Passwort-Link senden', 'key');
@@ -89,7 +95,7 @@ $stateOf = static function (array $u): array {
           <p class="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-950 dark:text-amber-200">Bearbeitung eingeschränkt seit <?= e(local_dt($edit['processing_restricted_at'])) ?><?= $edit['processing_restricted_note'] !== '' ? ': ' . e($edit['processing_restricted_note']) : '' ?>. Die Person kann nichts senden oder hochladen.</p>
         <?php endif; ?>
         <div class="mt-3 flex flex-wrap gap-2">
-          <form method="post" action="<?= e(url('admin/users/' . $eid . '/export')) ?>"><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit"><i class="bx bx-download text-base" aria-hidden="true"></i>Datenauszug herunterladen</button></form>
+          <form method="post" action="<?= e(url('admin/users/' . $eid . '/export')) ?>" data-download><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit"><i class="bx bx-download text-base" aria-hidden="true"></i>Datenauszug herunterladen</button></form>
           <?php $act($eid, 'clear_profile', 'Status und Profilbild entfernen', 'eraser'); ?>
           <?php if (!$isSelf && $edit['processing_restricted_at'] !== null) $act($eid, 'unrestrict', 'Einschränkung aufheben', 'lock-open-alt'); ?>
         </div>
@@ -212,7 +218,7 @@ $stateOf = static function (array $u): array {
     <?php foreach ($invitations as $i): ?>
       <li class="flex flex-wrap items-center justify-between gap-3 py-2.5 text-sm">
         <span><span class="font-medium"><?= e($i['email']) ?></span> <span class="text-xs text-slate-500 dark:text-neutral-400">· <?= e($roleLabel($i['role'])) ?> · gültig bis <?= e(local_dt($i['expires_at'])) ?> · von <?= e($i['inviter'] ?? '–') ?></span></span>
-        <form method="post" action="<?= e(url('admin/invitations/' . (int) $i['id'] . '/revoke')) ?>"><?= Csrf::field() ?><button class="btn btn-secondary btn-sm" type="submit">Zurückziehen</button></form>
+        <form method="post" action="<?= e(url('admin/invitations/' . (int) $i['id'] . '/revoke')) ?>"><?= Csrf::field() ?><button data-confirm="Der Einladungslink wird sofort ungültig." class="btn btn-secondary btn-sm" type="submit">Zurückziehen</button></form>
       </li>
     <?php endforeach; ?>
   </ul>

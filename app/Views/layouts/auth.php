@@ -10,11 +10,13 @@ $v = static fn (string $f): string => (string) @filemtime(ROOT_PATH . '/public/'
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" type="image/png" href="<?= e(url('assets/icons/icon-192.png')) ?>">
   <title><?= e($title ?? 'Anmelden') ?> · <?= e($company) ?></title>
   <link rel="stylesheet" href="<?= e(url('assets/vendor/boxicons/css/boxicons.min.css')) ?>">
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($v('assets/css/app.css')) ?>">
   <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
+  <script src="<?= e(url('assets/js/enhance.js')) ?>?v=<?= e($v('assets/js/enhance.js')) ?>" defer></script>
 </head>
 <body class="min-h-screen bg-slate-50 text-slate-800 antialiased dark:bg-neutral-950 dark:text-neutral-100">
   <div class="grid min-h-screen lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">

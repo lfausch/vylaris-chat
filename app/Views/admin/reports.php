@@ -19,7 +19,7 @@
       <?php if ($open): ?>
         <div class="mt-4 flex flex-wrap gap-2">
           <?php if ($x['deleted_at'] === null): ?>
-            <form method="post" action="<?= e(url('admin/reports/' . (int) $x['id'])) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="remove"><button class="btn btn-danger btn-sm" type="submit"><i class="bx bx-trash text-base" aria-hidden="true"></i>Nachricht entfernen</button></form>
+            <form method="post" action="<?= e(url('admin/reports/' . (int) $x['id'])) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="remove"><button class="btn btn-danger btn-sm" type="submit" data-confirm="Die Nachricht wird für alle in der Unterhaltung entfernt."><i class="bx bx-trash text-base" aria-hidden="true"></i>Nachricht entfernen</button></form>
           <?php endif; ?>
           <form method="post" action="<?= e(url('admin/reports/' . (int) $x['id'])) ?>"><?= Csrf::field() ?><input type="hidden" name="action" value="dismiss"><button class="btn btn-secondary btn-sm" type="submit">Meldung ablehnen</button></form>
         </div>

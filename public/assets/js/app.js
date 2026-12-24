@@ -17,7 +17,8 @@ import { registerServiceWorker, syncPush, clearBadge } from './push.js';
 import { newChatDialog, shortcutsDialog, settingsDialog, applyDensity, loadDensity, applyAccent } from './dialogs.js';
 import { adminDialog } from './admin-popup.js';
 import { savedDialog } from './comfort.js';
-import { markRead } from './chat.js';
+import { markRead, closeConversation } from './chat.js';
+import { showStartCard } from './start.js';
 import { e2ee } from './e2ee.js';
 import { startE2ee } from './e2ee-ui.js';
 
@@ -96,6 +97,7 @@ function commandPalette() {
     { label: 'Darstellung und Akzentfarbe', icon: 'palette', run: () => settingsDialog('appearance') },
     { label: 'Mein Profil und Status', icon: 'user', run: () => settingsDialog('profile'), keywords: 'statusmeldung' },
     { label: 'Tastenkürzel', icon: 'command', hint: '?', run: () => shortcutsDialog() },
+    { label: 'Erste Schritte anzeigen', icon: 'compass', run: () => { closeConversation(); showStartCard(); }, keywords: 'hilfe anleitung onboarding' },
     ...(store.me.role === 'admin' ? [{ label: 'Administration', icon: 'shield', run: () => adminDialog() }] : []),
     { label: 'Abmelden', icon: 'log-out', run: logout },
   ];

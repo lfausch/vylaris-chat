@@ -5,7 +5,7 @@ import { h, icon, clear } from './util.js';
 // ------------------------------------------------------------------- Toasts
 
 let toastHost = null;
-export function toast(message, type = 'info', ms = 4500) {
+export function toast(message, type = 'info', ms = 4500, { action } = {}) {
   if (!toastHost) {
     toastHost = h('div', { class: 'pointer-events-none fixed inset-x-0 bottom-0 z-[100] flex flex-col items-center gap-2 p-4 sm:items-end', role: 'region', 'aria-label': 'Hinweise' });
     document.body.append(toastHost);
@@ -16,17 +16,34 @@ export function toast(message, type = 'info', ms = 4500) {
     info: ['info-circle', 'text-accent'],
     warn: ['error', 'text-amber-500'],
   }[type] || ['info-circle', 'text-accent'];
+  // Dieselbe Meldung nicht stapeln, sondern die vorhandene erneuern.
+  const key = `${type}:${message}`;
+  [...toastHost.children].filter((c) => c.dataset.key === key).forEach((c) => c.dismiss());
+  // Meldungen mit Aktion bleiben länger stehen.
+  const life = action && ms > 0 ? Math.max(ms, 7000) : ms;
+  let timer = null; let left = life; let since = 0;
+  const bar = life > 0 ? h('span', { class: 'toast-life', 'aria-hidden': 'true', style: { animationDuration: `${life}ms` } }) : null;
   const el = h('div', {
-    class: 'pointer-events-auto flex w-full max-w-sm animate-slide-up items-start gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-pop dark:border-neutral-700 dark:bg-neutral-800',
-    role: type === 'error' ? 'alert' : 'status',
+    class: 'pointer-events-auto relative flex w-full max-w-sm animate-slide-up items-start gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm shadow-pop dark:border-neutral-700 dark:bg-neutral-800',
+    role: type === 'error' ? 'alert' : 'status', dataset: { key },
   },
   icon(cfg[0], `mt-0.5 text-xl ${cfg[1]}`),
   h('span', { class: 'min-w-0 flex-1 break-words' }, message),
-  h('button', { class: 'btn-icon -mr-2 -mt-1 h-7 w-7 text-base', 'aria-label': 'Schliessen', onclick: () => dismiss() }, icon('x')));
-  const dismiss = () => { el.remove(); };
+  action ? h('button', { class: 'shrink-0 font-semibold text-accent hover:underline', onclick: () => { dismiss(); action.onClick(); } }, action.label) : null,
+  h('button', { class: 'btn-icon -mr-2 -mt-1 h-7 w-7 text-base', 'aria-label': 'Schliessen', onclick: () => dismiss() }, icon('x')),
+  bar);
+  const dismiss = () => { clearTimeout(timer); el.remove(); };
+  el.dismiss = dismiss;
+  const run = () => { if (life > 0) { since = Date.now(); timer = setTimeout(dismiss, left); if (bar) bar.style.animationPlayState = 'running'; } };
+  const hold = () => { if (life > 0 && timer) { clearTimeout(timer); timer = null; left = Math.max(1000, left - (Date.now() - since)); if (bar) bar.style.animationPlayState = 'paused'; } };
+  // Erst eine Mausbewegung pausiert: Ein Zeiger, unter dem die Meldung zufällig erscheint, soll sie nicht festhalten.
+  el.addEventListener('pointermove', hold);
+  el.addEventListener('pointerleave', () => { if (!timer) run(); });
+  el.addEventListener('focusin', hold);
+  el.addEventListener('focusout', () => { if (!timer) run(); });
   toastHost.append(el);
-  while (toastHost.children.length > 4) toastHost.firstChild.remove();
-  if (ms > 0) setTimeout(dismiss, ms);
+  while (toastHost.children.length > 4) toastHost.firstChild.dismiss();
+  run();
   return dismiss;
 }
 
@@ -39,7 +56,7 @@ const stack = [];
  * modal({ title, body, footer, size: 'sm'|'md'|'lg'|'xl'|'full', flush, onClose })
  * Gibt { el, body, close } zurück. Esc schliesst, Fokus bleibt im Dialog und kehrt danach zurück.
  */
-export function modal({ title, body, footer, size = 'md', flush = false, onClose, label }) {
+export function modal({ title, body, footer, size = 'md', flush = false, onClose, beforeClose, label }) {
   const opener = document.activeElement;
   const widths = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-4xl', full: 'max-w-7xl' };
   const height = size === 'full' ? 'h-[100dvh] sm:h-[92vh]' : 'max-h-[92vh]';
@@ -60,8 +77,15 @@ export function modal({ title, body, footer, size = 'md', flush = false, onClose
   }, panel);
   let closed = false;
   const entry = { overlay };
+  let asking = false;
   function close(result) {
-    if (closed) return;
+    if (closed || asking) return;
+    const pending = beforeClose?.();
+    if (pending) {
+      asking = true;
+      pending.then((ok) => { asking = false; if (ok) { beforeClose = null; close(result); } });
+      return;
+    }
     closed = true;
     overlay.remove();
     stack.splice(stack.indexOf(entry), 1);

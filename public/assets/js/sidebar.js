@@ -237,6 +237,8 @@ function markActive() {
   }
 }
 
+const retry = (run) => h('button', { class: 'btn btn-secondary btn-sm mt-2', onclick: () => run() }, icon('refresh', 'text-base'), 'Erneut versuchen');
+
 function empty(iconName, title, text, action) {
   return h('div', { class: 'flex flex-col items-center gap-2 px-6 py-12 text-center' },
     h('span', { class: 'flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-3xl text-slate-400 dark:bg-neutral-800' }, icon(iconName)),
@@ -288,7 +290,7 @@ async function renderContacts() {
     contacts.items = res.users;
     contacts.loaded = true;
   } catch (e) {
-    if (mine === contacts.seq) { clear(box); box.append(empty('error-circle', 'Kontakte nicht verfügbar', e.message)); }
+    if (mine === contacts.seq) { clear(box); box.append(empty('error-circle', 'Kontakte nicht verfügbar', e.message, retry(renderContacts))); }
     return;
   }
   if (mine !== contacts.seq || store.tab !== 'contacts' || searching()) return;
@@ -410,7 +412,7 @@ async function runSearch() {
   let res;
   try { res = await api.get(`/api/search?${params}`); } catch (e) {
     if (mine !== search.seq) return;
-    clear(el.list); el.list.append(empty('error-circle', 'Suche fehlgeschlagen', e.message));
+    clear(el.list); el.list.append(empty('error-circle', 'Suche fehlgeschlagen', e.message, retry(runSearch)));
     return;
   }
   if (mine !== search.seq) return;

@@ -48,11 +48,13 @@ $wizFor = \App\Services\Wizards::FOR_SECTION[$section ?? ''] ?? null;
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <link rel="icon" type="image/png" href="<?= e(url('assets/icons/icon-192.png')) ?>">
   <title><?= e($title ?? 'Administration') ?> · Administration · <?= e($company) ?></title>
   <link rel="stylesheet" href="<?= e(url('assets/vendor/boxicons/css/boxicons.min.css')) ?>">
   <link rel="stylesheet" href="<?= e(url('assets/css/app.css')) ?>?v=<?= e($v('assets/css/app.css')) ?>">
   <style nonce="<?= e(SecurityHeaders::nonce()) ?>">:root{--accent: <?= e(Settings::accentRgb()) ?>;}</style>
   <script src="<?= e(url('assets/js/theme.js')) ?>"></script>
+  <script src="<?= e(url('assets/js/enhance.js')) ?>?v=<?= e($v('assets/js/enhance.js')) ?>" defer></script>
   <script src="<?= e(url('assets/js/adminframe.js')) ?>?v=<?= e($v('assets/js/adminframe.js')) ?>"></script>
   <script src="<?= e(url('assets/js/adminnav.js')) ?>" defer></script>
   <script src="<?= e(url('assets/js/adminsearch.js')) ?>" defer></script>
