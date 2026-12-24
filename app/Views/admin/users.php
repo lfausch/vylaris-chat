@@ -188,15 +188,28 @@ $stateOf = static function (array $u): array {
       <button class="btn btn-secondary" type="submit">Filtern</button>
     </form>
   </div>
+  <form id="bulk-form" method="post" action="<?= e(url('admin/users/bulk')) ?>" data-nodirty class="mb-3 flex flex-wrap items-center gap-2">
+    <?= Csrf::field() ?>
+    <label class="sr-only" for="bulk-action">Sammelaktion</label>
+    <select id="bulk-action" name="action" class="input w-auto" required>
+      <option value="">Sammelaktion für Auswahl …</option>
+      <option value="revoke_sessions">Auf allen Geräten abmelden</option>
+      <option value="deactivate">Deaktivieren</option>
+      <option value="activate">Aktivieren</option>
+    </select>
+    <button class="btn btn-secondary btn-sm" type="submit" data-confirm="Die gewählte Aktion wird für alle markierten Konten ausgeführt.">Ausführen</button>
+    <span class="text-xs text-slate-500 dark:text-neutral-400" data-bulk-count="bulk-form" aria-live="polite"></span>
+  </form>
   <div class="relative overflow-x-auto">
-    <table class="w-full min-w-[640px] text-left text-sm">
+    <table class="w-full min-w-[640px] text-left text-sm" data-columns="users">
       <caption class="sr-only">Benutzerliste</caption>
       <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400">
-        <tr><th scope="col" class="py-2 pr-3 font-semibold">Name</th><th scope="col" class="px-3 py-2 font-semibold">Rolle</th><th scope="col" class="px-3 py-2 font-semibold">Status</th><th scope="col" class="px-3 py-2 font-semibold">Letzte Anmeldung</th><th scope="col" class="py-2 pl-3 text-right font-semibold"><span class="sr-only">Aktionen</span></th></tr>
+        <tr><th scope="col" class="w-8 py-2 pr-2"><input type="checkbox" data-check-all="bulk-form" aria-label="Alle auf dieser Seite auswählen" class="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"></th><th scope="col" class="py-2 pr-3 font-semibold">Name</th><th scope="col" data-col="role" class="px-3 py-2 font-semibold">Rolle</th><th scope="col" data-col="status" class="px-3 py-2 font-semibold">Status</th><th scope="col" data-col="login" class="px-3 py-2 font-semibold">Letzte Anmeldung</th><th scope="col" class="py-2 pl-3 text-right font-semibold"><span class="sr-only">Aktionen</span></th></tr>
       </thead>
       <tbody class="divide-y divide-slate-100 dark:divide-neutral-800">
         <?php foreach ($users as $u): [$sl, $sc] = $stateOf($u); ?>
           <tr>
+            <td class="py-2.5 pr-2"><?php if ((int) $u['id'] !== (int) $admin['id']): ?><input type="checkbox" name="user_ids[]" value="<?= (int) $u['id'] ?>" form="bulk-form" aria-label="<?= e($u['display_name']) ?> auswählen" class="h-4 w-4 rounded border-slate-300 text-accent focus:ring-accent"><?php endif; ?></td>
             <td class="py-2.5 pr-3"><p class="font-medium"><?= e($u['display_name']) ?><?php if ($u['processing_restricted_at'] !== null): ?> <span class="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800 dark:bg-amber-950 dark:text-amber-200">eingeschränkt</span><?php endif; ?></p><p class="text-xs text-slate-500 dark:text-neutral-400"><?= e($u['email']) ?></p></td>
             <td class="px-3 py-2.5"><?= e($roleLabel($u['role'])) ?><?= $u['role'] === 'guest' && $u['guest_expires_at'] ? ' <span class="text-xs text-slate-500">bis ' . e(local_dt($u['guest_expires_at'], 'd.m.Y')) . '</span>' : '' ?></td>
             <td class="px-3 py-2.5"><span class="rounded-full px-2.5 py-0.5 text-xs font-semibold <?= $sc ?>"><?= e($sl) ?></span></td>
@@ -204,7 +217,7 @@ $stateOf = static function (array $u): array {
             <td class="py-2.5 pl-3 text-right"><a class="btn btn-secondary btn-sm" href="<?= e(url('admin/users?edit=' . (int) $u['id'])) ?>" aria-label="<?= e($u['display_name']) ?> verwalten">Verwalten</a></td>
           </tr>
         <?php endforeach; ?>
-        <?php if (!$users): ?><tr><td colspan="5" class="py-8 text-center text-slate-500">Keine Benutzer gefunden.</td></tr><?php endif; ?>
+        <?php if (!$users): ?><tr><td colspan="6" class="py-8 text-center text-slate-500">Keine Benutzer gefunden.</td></tr><?php endif; ?>
       </tbody>
     </table>
   </div>

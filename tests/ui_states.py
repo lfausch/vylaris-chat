@@ -1,4 +1,4 @@
-"""UI-Test: Fehlerzustände mit «Erneut versuchen». Voraussetzung: Dev-Server :8080, Konto anna."""
+"""UI-Test: Fehlerzustände, Spaltenwahl, Sammelaktionen. Voraussetzung: Dev-Server :8080, Konto anna."""
 import subprocess, glob
 from playwright.sync_api import sync_playwright
 B = 'http://localhost:8080'; ok = True
@@ -24,6 +24,25 @@ with sync_playwright() as p:
     cid = pg.evaluate("async()=>{const b=await(await fetch('/api/bootstrap')).json();return b.conversations.find(c=>c.type==='group').id}")
     pg.goto(f'{B}/?c={cid}'); pg.wait_for_selector('#composer-input')
     case('Details', f'**/api/conversations/{cid}', lambda: (pg.reload(), pg.wait_for_selector('#composer-input'), pg.click('button[aria-label="Details"]')), lambda: None)
+    # Spaltenwahl und Sammelaktionen
+    def sql(q): return subprocess.run(['mysql', '-N', '-B', 'messenger_test', '-e', q], capture_output=True, text=True).stdout.strip()
+    pg.goto(B + '/admin/logs'); pg.click('.col-chooser > summary'); pg.locator('.col-menu label', has_text='IP').locator('input').uncheck()
+    chk('Spalte ausgeblendet', pg.locator('main table thead th[data-col=ip]').is_hidden())
+    pg.reload(); chk('Spaltenwahl bleibt gespeichert', pg.locator('main table thead th[data-col=ip]').is_hidden())
+    pg.click('.col-chooser > summary'); pg.locator('.col-menu label', has_text='IP').locator('input').check(); chk('Spalte wieder da', pg.locator('main table thead th[data-col=ip]').is_visible())
+    uid = sql("select id from users where email='bob@muster.ch'")
+    pg.goto(B + '/admin/users?q=bob'); pg.check(f'input[name="user_ids[]"][value="{uid}"]')
+    chk('Auswahl wird gezählt', '1 ausgewählt' in pg.inner_text('[data-bulk-count]'))
+    pg.select_option('#bulk-action', 'deactivate'); pg.click('#bulk-form button[type=submit]'); pg.wait_for_selector('dialog.vl-confirm[open]')
+    chk('Rückfrage vor Sammelaktion, noch nichts geändert', sql(f'select is_active from users where id={uid}') == '1')
+    pg.locator('dialog.vl-confirm button').last.click(); pg.wait_for_selector('text=1 Konto deaktiviert.')
+    chk('Sammel-Deaktivieren wirkt', sql(f'select is_active from users where id={uid}') == '0')
+    pg.check(f'input[name="user_ids[]"][value="{uid}"]'); pg.select_option('#bulk-action', 'activate'); pg.click('#bulk-form button[type=submit]'); pg.locator('dialog.vl-confirm button').last.click(); pg.wait_for_selector('text=1 Konto aktiviert.')
+    chk('Sammel-Aktivieren wirkt', sql(f'select is_active from users where id={uid}') == '1')
+    me = sql("select id from users where email='anna@muster.ch'")
+    pg.goto(B + '/admin/users?q=anna@'); chk('Eigenes Konto nicht auswählbar', pg.locator(f'input[name="user_ids[]"][value="{me}"]').count() == 0)
+    st = pg.evaluate("async(id)=>{const t=document.querySelector('#bulk-form input[type=hidden]');const f=new FormData(document.querySelector('#bulk-form'));f.set('action','deactivate');f.append('user_ids[]',id);const r=await fetch('/admin/users/bulk',{method:'POST',body:f});return r.status}", me)
+    chk('Eigenes Konto auch serverseitig geschützt', sql(f'select is_active from users where id={me}') == '1', st)
     chk('Keine JS-Fehler', not errs, errs)
     br.close()
 print('ALL OK' if ok else 'FAILURES'); raise SystemExit(0 if ok else 1)

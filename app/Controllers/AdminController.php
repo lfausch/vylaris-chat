@@ -600,6 +600,43 @@ final class AdminController extends Controller
         return $this->back($back, $msg);
     }
 
+    /** Sammelaktion für mehrere Konten. Nur umkehrbare Aktionen; das eigene Konto wird immer ausgelassen. */
+    public function bulkUsers(Request $r): Response
+    {
+        $admin = $this->user();
+        $action = $r->str('action', '', 30);
+        if (!in_array($action, ['deactivate', 'activate', 'revoke_sessions'], true)) {
+            return $this->back('admin/users', null, 'Bitte wähle eine Sammelaktion aus.');
+        }
+        $ids = $r->input('user_ids', []);
+        $ids = array_slice(array_unique(array_filter(array_map('intval', is_array($ids) ? $ids : []), static fn (int $i): bool => $i > 0)), 0, 100);
+        $done = 0;
+        foreach ($ids as $id) {
+            $target = User::find($id);
+            if (!$target || $target['deleted_at'] !== null || $id === (int) $admin['id']) {
+                continue;
+            }
+            if ($action === 'deactivate') {
+                if ($target['role'] === 'admin' && (int) $target['is_active'] === 1 && $this->adminCount() <= 1) {
+                    continue;
+                }
+                Database::exec('UPDATE users SET is_active = 0, updated_at = ? WHERE id = ?', [now(), $id]);
+            } elseif ($action === 'activate') {
+                Database::exec('UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?', [now(), $id]);
+            }
+            if ($action !== 'activate') {
+                Database::exec('UPDATE user_sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', [now(), $id]);
+            }
+            Audit::log('admin.user_' . $action, (int) $admin['id'], 'user', $id, 'Sammelaktion');
+            $done++;
+        }
+        if ($done === 0) {
+            return $this->back('admin/users', null, 'Kein Konto ausgewählt.');
+        }
+        $what = ['deactivate' => 'deaktiviert', 'activate' => 'aktiviert', 'revoke_sessions' => 'auf allen Geräten abgemeldet'][$action];
+        return $this->back('admin/users', $done === 1 ? "1 Konto $what." : "$done Konten $what.");
+    }
+
     public function revokeInvitation(Request $r): Response
     {
         $admin = $this->user();

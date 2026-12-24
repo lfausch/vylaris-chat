@@ -177,6 +177,55 @@
     });
   }
 
+  // ---------------------------------------------------------------- Tabellen: Mehrfachauswahl und Spaltenwahl
+  function bulkSelect() {
+    document.querySelectorAll('[data-check-all]').forEach((all) => {
+      const form = all.dataset.checkAll;
+      const boxes = () => [...document.querySelectorAll(`input[type="checkbox"][name][form="${form}"]`)];
+      const count = document.querySelector(`[data-bulk-count="${form}"]`);
+      const paint = () => {
+        const n = boxes().filter((b) => b.checked).length;
+        all.checked = n > 0 && n === boxes().length;
+        all.indeterminate = n > 0 && n < boxes().length;
+        if (count) count.textContent = n ? `${n} ausgewählt` : '';
+      };
+      all.addEventListener('change', () => { boxes().forEach((b) => { b.checked = all.checked; }); paint(); });
+      boxes().forEach((b) => b.addEventListener('change', paint));
+    });
+  }
+
+  function columnChooser() {
+    document.querySelectorAll('table[data-columns]').forEach((table) => {
+      const heads = [...table.querySelectorAll('thead th')];
+      const optional = heads.map((th, i) => ({ th, i, key: th.dataset.col })).filter((c) => c.key);
+      if (!optional.length) return;
+      const store = `vl.cols.${table.dataset.columns}`;
+      let hidden = [];
+      try { hidden = JSON.parse(localStorage.getItem(store) || '[]'); } catch { /* ohne Speicher weiter */ }
+      if (!Array.isArray(hidden)) hidden = [];
+      const apply = () => optional.forEach(({ i, key }) => [...table.rows].forEach((tr) => {
+        const cell = tr.cells[i];
+        if (cell && cell.colSpan === 1) cell.hidden = hidden.includes(key);
+      }));
+      const list = el('div', { class: 'col-menu' });
+      optional.forEach(({ th, key }) => {
+        const box = el('input', { type: 'checkbox', class: 'h-4 w-4', value: key });
+        box.checked = !hidden.includes(key);
+        box.addEventListener('change', () => {
+          hidden = box.checked ? hidden.filter((k) => k !== key) : [...hidden, key];
+          try { localStorage.setItem(store, JSON.stringify(hidden)); } catch { /* ohne Speicher weiter */ }
+          apply();
+        });
+        list.append(el('label', {}, box, el('span', {}, th.textContent.trim())));
+      });
+      const menu = el('details', { class: 'col-chooser' }, el('summary', { class: 'btn btn-secondary btn-sm' }, icon('columns'), el('span', {}, 'Spalten')), list);
+      menu.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menu.open) { e.stopPropagation(); menu.open = false; menu.querySelector('summary').focus(); } });
+      document.addEventListener('click', (e) => { if (menu.open && !menu.contains(e.target)) menu.open = false; });
+      table.parentElement.before(menu);
+      apply();
+    });
+  }
+
   // ---------------------------------------------------------------- Ungespeicherte Änderungen
   function dirtyForms() {
     const main = document.querySelector('main#main');
@@ -266,6 +315,8 @@
   passwords();
   counters();
   tables();
+  bulkSelect();
+  columnChooser();
   copyable();
   toTop();
   dirtyForms();

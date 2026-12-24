@@ -205,3 +205,12 @@ tr.row-empty td::before { content: '\ebf8'; font-family: boxicons !important; di
 .dark .vl-mark, .dark .pw-rules, .dark .pw-eye { color: #94a3b8; }
 .dark .vl-mark strong { color: color-mix(in srgb, rgb(var(--accent)) 60%, #fff); }
 :where(html.dark) .text-slate-500 { color: #949cab; }
+table td[hidden], table th[hidden] { display: none !important; }
+.col-chooser { position: relative; margin-bottom: .75rem; width: max-content; margin-left: auto; }
+.col-chooser > summary { list-style: none; cursor: pointer; }
+.col-chooser > summary::-webkit-details-marker { display: none; }
+.col-menu { position: absolute; right: 0; z-index: 20; margin-top: 4px; min-width: 12rem; border-radius: 12px; border: 1px solid rgb(226 232 240); background: #fff; padding: 6px; box-shadow: 0 16px 48px -12px rgba(16,24,40,.30); }
+.col-menu label { display: flex; align-items: center; gap: .5rem; border-radius: 8px; padding: 7px 10px; font-size: .875rem; cursor: pointer; }
+.col-menu label:hover { background: rgb(238 241 245); }
+.dark .col-menu { background: #1f2530; border-color: #323946; }
+.dark .col-menu label:hover { background: #323946; }

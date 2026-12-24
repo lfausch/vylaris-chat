@@ -186,6 +186,7 @@ $r->add('DELETE', '/api/messages/{id}/reminder', [ComfortController::class, 'unr
     // Administration
     $r->add('GET', '/admin', [AdminController::class, 'dashboard'], $admin);
     $r->add('GET', '/admin/users', [AdminController::class, 'users'], $admin);
+    $r->add('POST', '/admin/users/bulk', [AdminController::class, 'bulkUsers'], $admin);
     $r->add('POST', '/admin/users/invite', [AdminController::class, 'invite'], $admin);
     $r->add('POST', '/admin/users/create', [AdminController::class, 'createUser'], $admin);
     $r->add('POST', '/admin/users/import', [AdminController::class, 'importUsers'], $admin);

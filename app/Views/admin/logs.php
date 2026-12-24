@@ -9,9 +9,9 @@
   </form>
   <p class="mb-3 text-sm text-slate-500 dark:text-neutral-400"><?= (int) $total ?> Einträge · Zeiten in der Zeitzone <?= e((string) \App\Core\Config::get('app.timezone', 'Europe/Zurich')) ?></p>
   <div class="relative overflow-x-auto">
-    <table class="w-full min-w-[760px] text-left text-sm">
+    <table class="w-full min-w-[760px] text-left text-sm" data-columns="logs">
       <caption class="sr-only">Audit-Protokoll</caption>
-      <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400"><tr><th scope="col" class="py-2 pr-3 font-semibold">Zeit</th><th scope="col" class="px-3 py-2 font-semibold">Benutzer</th><th scope="col" class="px-3 py-2 font-semibold">Aktion</th><th scope="col" class="px-3 py-2 font-semibold">Objekt / Details</th><th scope="col" class="py-2 pl-3 font-semibold">IP</th></tr></thead>
+      <thead class="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500 dark:border-neutral-800 dark:text-neutral-400"><tr><th scope="col" class="py-2 pr-3 font-semibold">Zeit</th><th scope="col" data-col="user" class="px-3 py-2 font-semibold">Benutzer</th><th scope="col" class="px-3 py-2 font-semibold">Aktion</th><th scope="col" data-col="details" class="px-3 py-2 font-semibold">Objekt / Details</th><th scope="col" data-col="ip" class="py-2 pl-3 font-semibold">IP</th></tr></thead>
       <tbody class="divide-y divide-slate-100 dark:divide-neutral-800">
         <?php foreach ($rows as $l): ?>
           <tr>
